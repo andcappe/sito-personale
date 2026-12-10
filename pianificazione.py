@@ -849,6 +849,39 @@ def rendimento_risparmio(dest):
     return val[1], val[2], val[3]
 
 
+def _dest_pens(p):
+    """Dove va il risparmio dall'uscita dal lavoro: vuoto = come mentre si lavora."""
+    return p.get('dest_risp_pens') or p.get('dest_risp') or 'fermo'
+
+
+def _risp_fasi(p, T, k):
+    """Il risparmio anno per anno, in due fasi come il patrimonio (cambio all'anno k,
+    l'uscita dal lavoro). → (investito[T], mu[T], sd[T], tasso del conto[T])."""
+    tau = p['tassa'] / 100
+    inv, mu, sd, dep = np.zeros(T, bool), np.zeros(T), np.zeros(T), np.zeros(T)
+    d1 = p.get('dest_risp') or 'fermo'
+    d2 = _dest_pens(p)
+    for d, sl in ((d1, slice(0, k)), (d2, slice(k, T))):
+        if d in _RISP_RIPIEGO:
+            inv[sl] = True
+            if d == d1:
+                mu[sl], sd[sl] = p.get('_mu_risp', 0.0), p.get('_sd_risp', 0.0)
+            elif '_mu_risp_pens' in p:
+                mu[sl], sd[sl] = p['_mu_risp_pens'], p['_sd_risp_pens']
+            else:
+                mu[sl], sd[sl] = rendimento_risparmio(d)[:2]
+        elif d == 'deposito':
+            dep[sl] = float(p.get('rend_liq', 0)) / 100 * (1 - tau)
+    return inv, mu, sd, dep
+
+
+def _risp_disinveste(S, SB, tau):
+    """Il risparmio esce dai titoli (profilo → conto): si paga l'imposta sulla
+    plusvalenza e il nuovo costo è il valore netto."""
+    S = S - tau * np.maximum(S - SB, 0.0)
+    return S, S.copy()
+
+
 def _preleva(V, C, netto, tau):
     """Vende da un salvadanaio (valore V, costo di carico C) quanto serve per avere
     `netto` dopo l'imposta sulla plusvalenza. → (V, C, netto ancora mancante)."""
@@ -887,14 +920,12 @@ def simula(p, prof, n=None, seme=SEME):
     # rende nulla; il conto deposito rende rend_liq netto; un profilo rende come i
     # suoi strumenti, con le STESSE estrazioni del patrimonio (Z): sono le stesse
     # due classi di attivo, e due sorteggi indipendenti si compenserebbero a vicenda.
-    dest = p.get('dest_risp') or 'fermo'
+    # Due fasi come il patrimonio: dall'uscita dal lavoro può cambiare destinazione.
+    kr = int(np.clip(prof['anno_pens'] if prof.get('anno_pens') is not None else T, 0, T))
+    inv, mu_s, sd_s, dep = _risp_fasi(p, T, kr)
     S = np.zeros(n)
     SB = np.zeros(n)
-    if dest in _RISP_RIPIEGO:
-        RS = _lognormali(p.get('_mu_risp', 0.0), p.get('_sd_risp', 0.0), Z)
-    else:
-        r_dep = float(p.get('rend_liq', 0)) / 100 * (1 - tau) if dest == 'deposito' else 0.0
-        RS = np.full((T, n), r_dep)
+    RS = np.where(inv[:, None], _lognormali(mu_s, sd_s, Z), dep[:, None])
     fallito = np.zeros(n, dtype=bool)
     traccia = np.zeros((T + 1, n))
     traccia[0] = W
@@ -903,6 +934,8 @@ def simula(p, prof, n=None, seme=SEME):
     for t in range(T):
         fatt   = (1 + infl) ** (t + 1)
         flusso = float(prof['reddito'][t] - prof['spesa'][t]) * fatt
+        if 0 < t == kr and inv[t - 1] and not inv[t]:
+            S, SB = _risp_disinveste(S, SB, tau)
 
         # Il risparmio dell'anno entra a fine anno: lo stipendio non rende mentre
         # lo si guadagna. Le spese scoperte si prelevano invece a inizio anno.
@@ -917,7 +950,7 @@ def simula(p, prof, n=None, seme=SEME):
         W = W * (1 - bollo)
         W = np.where(fallito, 0.0, np.maximum(W, 0.0))
         S = S * (1 + RS[t])
-        if dest in _RISP_RIPIEGO:
+        if inv[t]:
             S = S * (1 - bollo)               # dossier titoli: stesso bollo del patrimonio
         else:
             SB = S                            # interessi gia' tassati: nessuna plusvalenza
@@ -955,13 +988,8 @@ def percorso(p, prof, con_flussi=True):
     k = int(np.clip(prof.get('anno_pens') if prof.get('anno_pens') is not None else T, 0, T))
     mu = np.full(T, p['rendimento'] / 100)
     mu[k:] = p['rendimento_pens'] / 100
-    dest = p.get('dest_risp') or 'fermo'
-    if dest in _RISP_RIPIEGO:
-        r_s = float(p.get('_mu_risp', 0.0))
-    elif dest == 'deposito':
-        r_s = float(p.get('rend_liq', 0)) / 100 * (1 - tau)
-    else:
-        r_s = 0.0
+    inv, mu_s, _, dep = _risp_fasi(p, T, k)
+    r_s = np.where(inv, mu_s, dep)
 
     # Costo di carico non inserito: totali_persone lo ha già posto uguale al patrimonio.
     carico = float(p['carico']) if p['carico'] > 0 else float(p['patrimonio'])
@@ -977,6 +1005,10 @@ def percorso(p, prof, con_flussi=True):
         if con_flussi:
             ent[t], usc[t] = float(prof['reddito'][t]) * fi, float(prof['spesa'][t]) * fi
         flusso = ent[t] - usc[t]
+        if 0 < t == k and inv[t - 1] and not inv[t]:
+            prima = float(S[0])
+            S, SB = _risp_disinveste(S, SB, tau)
+            tasse_prel += prima - float(S[0])
         if flusso < 0:   # il risparmio (flusso > 0) entra a fine anno, più sotto
             prima = float(W[0] + S[0])
             S, SB, manca = _preleva(S, SB, np.array([-flusso]), tau)
@@ -991,8 +1023,8 @@ def percorso(p, prof, con_flussi=True):
         W = W * (1 + mu[t])
         b_t = float(W[0]) * bollo
         W = W * (1 - bollo)
-        S = S * (1 + r_s)
-        if dest in _RISP_RIPIEGO:
+        S = S * (1 + r_s[t])
+        if inv[t]:
             b_t += float(S[0]) * bollo
             S = S * (1 - bollo)
         else:
@@ -1005,7 +1037,8 @@ def percorso(p, prof, con_flussi=True):
             versato += flusso
         W_[t + 1], S_[t + 1] = W[0], S[0]
     plus = max(0.0, float(W[0] - B[0])) + max(0.0, float(S[0] - SB[0]))
-    return {'T': T, 'k': k, 'mu': mu, 'r_s': r_s, 'W': W_, 'S': S_,
+    return {'T': T, 'k': k, 'mu': mu, 'r_s': float(r_s[0]) if T else 0.0,
+            'r_s_pens': float(r_s[k]) if k < T else None, 'W': W_, 'S': S_,
             'finale': float(W[0] + S[0]), 'plus': plus, 'tasse_fine': tau * plus,
             'versato': versato, 'prelevato': prelevato, 'tasse_prel': tasse_prel,
             'bollo': bollo_pag, 'ko': ko, 'deflat': (1 + infl) ** T,
@@ -1200,17 +1233,20 @@ def _blocco_percorso(p, prof, mercato, nomi):
 
     if ha_flussi:
         if tutto['versato'] > 0:
-            dove = {'fermo': 'non investito, non si rivaluta',
-                    'deposito': f"su conto deposito al {_pct_it(tutto['r_s'], 2)} netto"}.get(
-                        p.get('dest_risp') or 'fermo',
-                        f"investito nel profilo {NOME_PROFILO.get(p.get('dest_risp'), '')} "
-                        f"al {_pct_it(tutto['r_s'], 2)}")
+            def _dove(d, r):
+                return {'fermo': 'non investito, non si rivaluta',
+                        'deposito': f"su conto deposito al {_pct_it(r, 2)} netto"}.get(
+                            d, f"investito nel profilo {NOME_PROFILO.get(d, '')} al {_pct_it(r, 2)}")
+            d1, d2 = p.get('dest_risp') or 'fermo', _dest_pens(p)
+            dove = _dove(d1, tutto['r_s'])
+            if d2 != d1 and tutto.get('r_s_pens') is not None:
+                dove += '; in pensione ' + _dove(d2, tutto['r_s_pens'])
             riga(f'Risparmio messo da parte negli anni ({dove})', '+ ' + _eur(tutto['versato']), 'piu')
         if tutto['prelevato'] > 0:
             riga('Spese non coperte da redditi e pensioni, prelevate dal capitale',
                  '− ' + _eur(tutto['prelevato']), 'meno')
         if tutto['tasse_prel'] > 0.5:
-            riga('Imposte sulla plusvalenza dei titoli venduti per quei prelievi',
+            riga('Imposte sulla plusvalenza dei titoli venduti',
                  '− ' + _eur(tutto['tasse_prel']), 'meno')
         diff = tutto['finale'] - fin_solo
         riga('Effetto complessivo (compresi i rendimenti persi o guadagnati su quelle somme)',
@@ -1527,22 +1563,32 @@ def risparmio_in_pensione(p, prof, comp):
 
 
 def _frase_risparmio(p):
-    """Dove va il risparmio, a parole."""
-    dest = p.get('dest_risp') or 'fermo'
+    """Dove va il risparmio, a parole, nelle due fasi."""
     base = ('Il risparmio di ogni anno (redditi, poi pensioni, meno spese) si tiene a parte '
             'dal patrimonio e copre per primo gli anni in cui le spese superano le entrate. ')
+    d1, d2 = p.get('dest_risp') or 'fermo', _dest_pens(p)
+    testo = base + _frase_dest(p, d1, '_mu_risp', '_sd_risp', '_risp_misurato')
+    if d2 != d1:
+        testo += (' Dall’uscita dal lavoro, come il patrimonio, cambia. '
+                  + _frase_dest(p, d2, '_mu_risp_pens', '_sd_risp_pens', '_risp_misurato_pens'))
+        if d1 in _RISP_RIPIEGO and d2 not in _RISP_RIPIEGO:
+            testo += ' Uscendo dai titoli si paga il 26% sulla plusvalenza maturata.'
+    return testo
+
+
+def _frase_dest(p, dest, k_mu, k_sd, k_mis):
     if dest == 'deposito':
         liq = f"{p.get('rend_liq', 0):.2f}".replace('.', ',')
-        return base + f'Va su un conto deposito al {liq}% lordo, interessi tassati al 26%.'
+        return f'Va su un conto deposito al {liq}% lordo, interessi tassati al 26%.'
     if dest in _RISP_RIPIEGO:
-        fonte = ('misurati sui prezzi degli ultimi dieci anni' if p.get('_risp_misurato', True)
+        fonte = ('misurati sui prezzi degli ultimi dieci anni' if p.get(k_mis, True)
                  else 'stimati: i prezzi non erano disponibili')
-        mu = f'{p.get("_mu_risp", 0) * 100:.1f}'.replace('.', ',')
-        sd = f'{p.get("_sd_risp", 0) * 100:.1f}'.replace('.', ',')
-        return base + (f'È investito nel profilo {NOME_PROFILO[dest]}: rendimento {mu}% e '
-                       f'volatilità {sd}% annui ({fonte}).')
-    return base + ('Non è investito: resta sul conto corrente e non si rivaluta, quindi in euro '
-                   'di oggi perde ogni anno l’inflazione.')
+        mu = f'{p.get(k_mu, 0) * 100:.1f}'.replace('.', ',')
+        sd = f'{p.get(k_sd, 0) * 100:.1f}'.replace('.', ',')
+        return (f'È investito nel profilo {NOME_PROFILO[dest]}: rendimento {mu}% e '
+                f'volatilità {sd}% annui ({fonte}).')
+    return ('Non è investito: resta sul conto corrente e non si rivaluta, quindi in euro '
+            'di oggi perde ogni anno l’inflazione.')
 
 
 def _frase_fasi(p, comp, nomi):
@@ -2421,13 +2467,25 @@ _TITOLO_GRUPPO = {'Famiglia': 'Famiglia', 'Patrimonio': 'Patrimonio', 'Mercato':
 
 
 def _campo_dest_risparmio():
-    """Dove va il risparmio: fermo, conto deposito o uno dei cinque profili."""
+    """Dove va il risparmio, mentre si lavora e in pensione: fermo, conto deposito o
+    uno dei cinque profili. In pensione «come mentre si lavora» = nessun cambio."""
+    et = {'fontSize': '11px', 'color': '#333', 'display': 'block', 'marginBottom': '2px'}
     return html.Div([
-        html.Label('Dove va il risparmio', style={'fontSize': '11px', 'color': '#333',
-                                                   'display': 'block', 'marginBottom': '2px'}),
+        html.Div('Mentre si lavora', className='pl-sottotit'),
+        html.Label('Dove va il risparmio', style=et),
         dcc.Dropdown(id='pl-dest_risp', value='fermo', clearable=False, searchable=False,
                      options=[{'label': n, 'value': k} for k, n in DEST_RISPARMIO],
                      style={'fontSize': '12px', 'maxWidth': '260px'}),
+        html.Div('In pensione', className='pl-sottotit'),
+        html.Label('Dove va il risparmio', style=et),
+        dcc.Dropdown(id='pl-dest_risp_pens', value='uguale', clearable=False, searchable=False,
+                     options=[{'label': 'Come mentre si lavora', 'value': 'uguale'}]
+                             + [{'label': n, 'value': k} for k, n in DEST_RISPARMIO],
+                     style={'fontSize': '12px', 'maxWidth': '260px'}),
+        html.Div('Cambia dall’uscita dal lavoro, come il profilo del patrimonio. Passando da '
+                 'un profilo al conto si paga il 26% sulla plusvalenza del risparmio.',
+                 style={'fontSize': '10px', 'color': '#999', 'marginTop': '2px',
+                        'maxWidth': '230px'}),
         html.Div('Il risparmio è ciò che avanza ogni anno dai redditi, poi dalle pensioni, '
                  'tolte le spese. Resta separato dal patrimonio e copre per primo gli anni in '
                  'disavanzo. Non investito non si rivaluta; sul conto deposito rende il tasso '
@@ -2746,6 +2804,7 @@ def register_callbacks(app):
         Input('pl-nome_figlio', 'value'),
         Input('pl-mercato', 'data'),
         Input('pl-dest_risp', 'value'),
+        Input('pl-dest_risp_pens', 'value'),
         Input('pl-conv-quanti', 'value'),
         *[Input(f'pl-conv{i}-{k}', 'value') for i in range(1, MAX_CONVIVENTI + 1)
           for k in ['nome'] + [c[0] for c in CAMPI_CONVIVENTE]],
@@ -2754,7 +2813,8 @@ def register_callbacks(app):
           for k in ['nome'] + [c[0] for c in CAMPI_FIGLIO_EXTRA]],
         *[Input(f'pl-{c[0]}', 'value') for c in CAMPI],
     )
-    def _calcola(scenario, comp, n_lui, n_lei, n_figlio, mercato, dest_risp, quanti, *valori):
+    def _calcola(scenario, comp, n_lui, n_lei, n_figlio, mercato, dest_risp, dest_pens,
+                 quanti, *valori):
         comp = comp or []
         nomi = nomi_da(n_lui, n_lei, n_figlio)
         per_conv = 1 + len(CAMPI_CONVIVENTE)
@@ -2772,6 +2832,9 @@ def register_callbacks(app):
         p['_nomi'] = nomi
         p['dest_risp'] = dest_risp if dest_risp in dict(DEST_RISPARMIO) else 'fermo'
         p['_mu_risp'], p['_sd_risp'], p['_risp_misurato'] = rendimento_risparmio(p['dest_risp'])
+        p['dest_risp_pens'] = dest_pens if dest_pens in dict(DEST_RISPARMIO) else None
+        (p['_mu_risp_pens'], p['_sd_risp_pens'],
+         p['_risp_misurato_pens']) = rendimento_risparmio(_dest_pens(p))
         p['_conviventi'] = (conviventi_da(grezzi_conv, quanti) if 'altri' in comp else [])
         p['_figli'] = (righe_da(grezzi_fig, (quanti_fig or 1) - 1, CAMPI_FIGLIO_EXTRA, 'Figlio', 2)
                        if 'figlio' in comp else [])
@@ -2791,8 +2854,11 @@ def register_callbacks(app):
         redditi = p['reddito_lui'] + (p['reddito_lei'] if ha_lei else 0)
         risparmio = (redditi - p['spesa'] + saldo_conviventi(p)) / 12
         ris_pens = risparmio_in_pensione(p, prof, comp)
-        quota_txt = ' · ' + {'fermo': 'non investito', 'deposito': 'su conto deposito'}.get(
-            p['dest_risp'], f"profilo {NOME_PROFILO.get(p['dest_risp'], '')}")
+        _q = lambda d: {'fermo': 'non investito', 'deposito': 'su conto deposito'}.get(
+            d, f"profilo {NOME_PROFILO.get(d, '')}")
+        quota_txt = ' · ' + _q(p['dest_risp'])
+        if _dest_pens(p) != p['dest_risp']:
+            quota_txt += ', in pensione ' + _q(_dest_pens(p))
         chiave = 'entrambi' if ha_lei else 'solo'
         primo = prima_uscita(offsets, curve[chiave], soglia)
 
