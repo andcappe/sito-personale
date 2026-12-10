@@ -1923,33 +1923,13 @@ def _dcf_implicito(prezzo, revenue, fcf_margin, wacc, g1, g2, gterm, shares,
 
 # ── ricerca su Yahoo per la casella in alto ──────────────────────────────────
 _VAL_NOMI = {}            # ticker → etichetta mostrata (per tenere il nome dopo la scelta)
-_VAL_CERCA_CACHE = {}     # testo → risultati (solo quelli non vuoti)
 
 
 def _yahoo_cerca(testo):
-    """Corrispondenze di Yahoo Finance per un nome o un ticker (azioni, ETF, indici)."""
-    chiave = testo.strip().lower()
-    if chiave in _VAL_CERCA_CACHE:
-        return _VAL_CERCA_CACHE[chiave]
-    try:
-        import yfinance as yf
-        quotes = yf.Search(testo, max_results=8, news_count=0).quotes or []
-    except Exception as e:
-        print(f"[valutazione] ricerca Yahoo «{testo}» non riuscita: {e}")
-        return []
-    out = []
-    for q in quotes:
-        sym = q.get("symbol")
-        if not sym:
-            continue
-        out.append({"symbol": sym,
-                    "nome": q.get("shortname") or q.get("longname") or sym,
-                    "borsa": q.get("exchDisp") or q.get("exchange") or ""})
-    if out:
-        if len(_VAL_CERCA_CACHE) > 500:
-            _VAL_CERCA_CACHE.clear()
-        _VAL_CERCA_CACHE[chiave] = out
-    return out
+    """Corrispondenze di Yahoo Finance per un nome, un ticker o un ISIN: la ricerca
+    condivisa del sito (``ricerca_yahoo``), symbol/nome/tipo/borsa."""
+    import ricerca_yahoo
+    return ricerca_yahoo.cerca(testo)
 
 
 def layout():
@@ -2695,6 +2675,7 @@ def register_callbacks(app):
     )
     def _val_cerca(testo, valore, opzioni):
         import re
+        import ricerca_yahoo
         # L'opzione scelta resta sempre fra le opzioni, altrimenti Dash la toglie.
         attuale = []
         if valore:
@@ -2710,7 +2691,7 @@ def register_callbacks(app):
         trovati = []
         for q in _yahoo_cerca(testo):
             sym = q["symbol"]
-            et = f"{sym} — {q['nome']}" + (f" · {q['borsa']}" if q["borsa"] else "")
+            et = ricerca_yahoo.etichetta(q)
             _VAL_NOMI[sym] = et
             trovati.append({"label": et, "value": sym, "search": f"{testo} {et}"})
         su = testo.upper()

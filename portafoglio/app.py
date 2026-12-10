@@ -22,6 +22,7 @@ if PARENT_DIR not in sys.path:
 
 import sessions_manager as _sm
 import data_core as dc          # logica dati condivisa (un solo posto)
+import ricerca_yahoo            # ricerca dei titoli su Yahoo (tutte le caselle dei ticker)
 
 from style_analysis import get_style_analysis_tab, register_style_analysis_callbacks, SA_CSS
 from style_analysis import _sa_sez, _SA_CAMPO, _SA_ETIC, _SA_BTN
@@ -3519,30 +3520,33 @@ def get_portfolio_analysis_tab(options_tickers):
                     ),
                     _etichette_colonne(),
                     html.Div(id='weights-grid-container', style={'display': 'block'}),
+                    dcc.Dropdown(id='inline-ticker-input', options=[], searchable=True,
+                                 clearable=True, placeholder='🔎 Aggiungi: ' + ricerca_yahoo.SEGNAPOSTO,
+                                 className='pf-cerca-yahoo',
+                                 style={'fontSize': '11px', 'marginTop': '6px'}),
                     html.Div([
-                        dcc.Input(id='inline-ticker-input', placeholder='Ticker (es. AAPL)',
-                                  style={'width': '90px', 'fontSize': '9px', 'padding': '2px 4px',
-                                         'border': '1px solid #ccc', 'borderRadius': '3px'}),
                         dcc.Input(id='inline-desc-input', placeholder='Descrizione',
-                                  style={'width': '140px', 'fontSize': '9px', 'padding': '2px 4px',
-                                         'border': '1px solid #ccc', 'borderRadius': '3px'}),
+                                  style={'flex': '1 1 140px', 'minWidth': '0', 'fontSize': '11px',
+                                         'padding': '3px 5px', 'border': '1px solid #ccc',
+                                         'borderRadius': '3px'}),
                         dcc.Dropdown(id='inline-valuta-dropdown',
                                      options=[{'label': 'EUR', 'value': 'EUR'},
                                               {'label': 'USD', 'value': 'USD'},
                                               {'label': 'GBP', 'value': 'GBP'},
                                               {'label': 'CHF', 'value': 'CHF'}],
                                      value='EUR', clearable=False,
-                                     style={'width': '65px', 'fontSize': '9px',
+                                     style={'width': '70px', 'fontSize': '11px',
                                             'display': 'inline-block'}),
                         html.Button('➕', id='inline-add-btn', n_clicks=0,
                                     style={'fontSize': '10px', 'padding': '2px 7px',
                                            'background': '#e8f5e9', 'border': '1px solid #a5d6a7',
                                            'color': '#1b5e20', 'borderRadius': '3px',
                                            'cursor': 'pointer'}),
-                        html.Span(id='inline-add-status',
-                                  style={'fontSize': '9px', 'color': '#555', 'marginLeft': '4px'}),
                     ], style={'display': 'flex', 'alignItems': 'center', 'gap': '3px',
-                              'padding': '4px 2px', 'marginTop': '4px'}),
+                              'padding': '4px 0 0 0'}),
+                    html.Span(id='inline-add-status',
+                              style={'fontSize': '10px', 'color': '#555', 'display': 'block',
+                                     'padding': '2px 2px 4px 2px'}),
                     html.Div([
                         html.Hr(style={'margin': '10px 0'}),
                         html.Div([
@@ -4052,10 +4056,9 @@ app.layout = html.Div([
                                          'backgroundColor': '#fafbfd'}],
             ),
             html.Div([
-                dcc.Input(id='new-ticker-input', placeholder='Ticker (es. AAPL)',
-                          debounce=False,
-                          style={'width': '120px', 'fontSize': '12px', 'padding': '5px 8px',
-                                 'border': '1px solid #ccc', 'borderRadius': '4px'}),
+                dcc.Dropdown(id='new-ticker-input', options=[], searchable=True, clearable=True,
+                             placeholder='🔎 ' + ricerca_yahoo.SEGNAPOSTO,
+                             style={'flex': '1 1 100%', 'fontSize': '12px'}),
                 dcc.Input(id='new-desc-input', placeholder='Descrizione',
                           debounce=False,
                           style={'width': '210px', 'fontSize': '12px', 'padding': '5px 8px',
@@ -5577,10 +5580,6 @@ def _roll_nome(valore):
     return valore[len(_ROLL_YF):] if valore and valore.startswith(_ROLL_YF) else valore
 
 
-def _roll_opz_yahoo(ticker):
-    return {'label': f'🔎 {ticker} — da Yahoo', 'value': _ROLL_YF + ticker}
-
-
 def _roll_registra_ricerca(id_):
     @app.callback(
         Output(id_, 'options'),
@@ -5608,13 +5607,11 @@ def _roll_registra_ricerca(id_):
             if id_ == 'roll-bm-scelta' and assets and not (valore and valore.startswith(_ROLL_YF)):
                 valore = _corr_bench_predefinito(assets, valore)
         opz = [{'label': a, 'value': a} for a in assets]
-        extra = []
-        if valore and valore.startswith(_ROLL_YF):
-            extra.append(_roll_opz_yahoo(_roll_nome(valore)))
-        t = (cerca or '').strip().upper().replace(' ', '')
-        if t and len(t) <= 20 and all(c.isalnum() or c in '.-=^' for c in t):
-            if not extra or extra[0]['value'] != _ROLL_YF + t:
-                extra.insert(0, _roll_opz_yahoo(t))
+        # Titoli di Yahoo per il testo scritto (nome, ticker o ISIN), più il ticker
+        # Yahoo già scelto: altrimenti la tendina non saprebbe cosa mostrare.
+        extra = ricerca_yahoo.opzioni(
+            cerca, valore if valore and valore.startswith(_ROLL_YF) else None,
+            attuali, prefisso=_ROLL_YF)
         return extra + opz, (no_update if da_ricerca else valore)
     return _roll_opzioni_ricerca
 
@@ -6310,6 +6307,14 @@ def ctrl_asset_panel(_apri, _chiudi, _controlla, _correggi, rev):
     return _EDITOR_SHOWN, righe, info, msg, nuovo_rev
 
 
+# Ricerca dei titoli su Yahoo (nome, ticker o ISIN) nelle due caselle «aggiungi»:
+# alla scelta riempie descrizione e valuta.
+ricerca_yahoo.collega(app, 'inline-ticker-input', id_desc='inline-desc-input',
+                      id_valuta='inline-valuta-dropdown')
+ricerca_yahoo.collega(app, 'new-ticker-input', id_desc='new-desc-input',
+                      id_valuta='new-valuta-dropdown')
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Callback: aggiungi riga al DataTable editor
 # ─────────────────────────────────────────────────────────────────────────────
@@ -6332,7 +6337,7 @@ def add_ticker_row(n, ticker, desc, valuta, rows):
         'descrizione': (desc.strip() if desc and desc.strip() else ticker.strip().upper()),
         'valuta':      valuta or 'EUR',
     }
-    return (rows or []) + [new_row], '', ''
+    return (rows or []) + [new_row], None, ''
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -6880,7 +6885,7 @@ def add_asset_inline(n, ticker, desc, valuta, filename, sd_json, op_json, tm_sto
         kwargs={'persist_personale': True},
         daemon=True,
     ).start()
-    return '', '', f'⏳ Download {ticker}…', False, 0, True, _list_files_with_personale(), '__personale__'
+    return None, '', f'⏳ Download {ticker}…', False, 0, True, _list_files_with_personale(), '__personale__'
 
 
 # ─────────────────────────────────────────────────────────────────────────────

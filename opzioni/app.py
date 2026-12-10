@@ -24,6 +24,7 @@ if _sys_path not in sys.path:
     sys.path.insert(0, _sys_path)
 from settings.browser_css import BROWSER_RESET_CSS
 from navbar import make_navbar
+import ricerca_yahoo
 
 _NU = no_update
 
@@ -1339,14 +1340,12 @@ app.layout = html.Div([
         # ── Barra ricerca ─────────────────────────────────────────────────────
         html.Div([
             html.Div([
-                dcc.Input(id='opt-ticker-input', type='text', value='AAPL',
-                          placeholder='Ticker US (AAPL, SPY…)',
-                          style={
-                              'width': '160px', 'fontSize': '13px', 'fontWeight': '700',
-                              'border': '2px solid #1a3a6b', 'borderRadius': '5px',
-                              'padding': '7px 10px', 'fontFamily': 'Inter,sans-serif',
-                              'textTransform': 'uppercase',
-                          }),
+                dcc.Dropdown(id='opt-ticker-input', value='AAPL', searchable=True,
+                             clearable=False,
+                             options=[{'label': 'AAPL — Apple Inc. · Azione · NASDAQ',
+                                       'value': 'AAPL'}],
+                             placeholder='🔎 ' + ricerca_yahoo.SEGNAPOSTO,
+                             style={'width': '340px', 'maxWidth': '100%', 'fontSize': '13px'}),
                 html.Button(
                     [html.I(className='fa-solid fa-magnifying-glass',
                              style={'marginRight': '5px'}), 'Cerca'],
@@ -1734,6 +1733,10 @@ def _sent_detail(ticker, compare, scala, smooth, t1, p1, t2, p2, t3, p3, data):
 # ══════════════════════════════════════════════════════════════════════════════
 # SEZIONE 6 — CALLBACKS
 # ══════════════════════════════════════════════════════════════════════════════
+
+# Ricerca del titolo su Yahoo (nome, ticker o ISIN) nella barra in alto.
+ricerca_yahoo.collega(app, 'opt-ticker-input')
+
 
 # ─── CB 1: Fetch ticker ───────────────────────────────────────────────────────
 @app.callback(

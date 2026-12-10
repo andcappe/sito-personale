@@ -28,6 +28,7 @@ _sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from settings.browser_css import SITE_CSS            # noqa: E402  (CSS unico del sito)
 from navbar import make_navbar, ETICHETTA_PERSONALE, tendina_cell  # noqa: E402
 import valutazione                                   # noqa: E402  (sotto-tab Valutazione)
+import ricerca_yahoo                                 # noqa: E402  (ricerca titoli Yahoo)
 from analisitattica import indicatori                # noqa: E402  (sotto-tab Indicatori)
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -216,10 +217,11 @@ def _build_asset_grid(asset_names, selected=None):
                  style={'font-size': '12px', 'font-weight': '700', 'color': '#1a3a5c',
                         'margin-bottom': '4px'}),
         html.Div([
+            dcc.Dropdown(id='at-add-ticker', options=[], searchable=True, clearable=True,
+                         placeholder='🔎 ' + ricerca_yahoo.SEGNAPOSTO,
+                         style={'flex': '1 1 100%', 'font-size': '12px'}),
             dcc.Input(id='at-add-desc', placeholder='Descrizione',
                       style={**_ai, 'flex': '3 1 0'}),
-            dcc.Input(id='at-add-ticker', placeholder='Ticker Yahoo',
-                      style={**_ai, 'flex': '2 1 0'}),
             dcc.Input(id='at-add-cur', value='EUR',
                       style={**_ai, 'flex': '0 0 60px'}),
             html.Button('➕ Aggiungi', id='at-add-btn', n_clicks=0,
@@ -288,7 +290,11 @@ def get_arima_analysis_tab(options_tickers):
 
         # ── Sezioni: Asset, poi Grafici (sul cellulare schede espandibili aperte) ──
         _ar_sezione('Asset', [
-            dcc.Loading(type='circle', color='#1b7a34', children=[
+            # Spinner solo quando si ridisegna la griglia: senza target_components partiva
+            # anche sulle opzioni della ricerca Yahoo e la casella perdeva il fuoco.
+            dcc.Loading(type='circle', color='#1b7a34',
+                        target_components={'weights-grid-container-arima': 'children'},
+                        children=[
                 html.Div(id='weights-grid-container-arima',
                          children=_build_asset_grid(asset_names, [])),
             ]),
@@ -1578,21 +1584,20 @@ def run_arima_tab_analysis(n_clicks, selected_asset, horizon, max_p, max_q, crit
     Output('arima-asset-dropdown', 'value', allow_duplicate=True),
     Output('arima-asset-dropdown', 'options', allow_duplicate=True),
     Input('at-add-btn', 'n_clicks'),
-    Input('at-add-ticker', 'n_submit'),
     State('at-add-ticker', 'value'),
     State('at-add-desc', 'value'),
     State('at-add-cur', 'value'),
     running=[(Output('at-add-btn', 'disabled'), True, False)],
     prevent_initial_call=True,
 )
-def at_add_asset(n, invio, ticker, desc, cur):
+def at_add_asset(n, ticker, desc, cur):
     """Aggiunge un titolo al file personale (stessi controlli degli Indicatori), ridisegna
     solo la griglia (i parametri restano) e lo sceglie per l'analisi ARIMA."""
-    if not (n or invio):
+    if not n:
         raise PreventUpdate
     ticker = (ticker or '').strip().upper()
     if not ticker:
-        return no_update, '⚠ Scrivi il ticker Yahoo (es. AAPL, SWDA.MI, BTC-USD)', no_update, no_update
+        return no_update, '⚠ Cerca il titolo per nome, ticker o ISIN e sceglilo dall\'elenco', no_update, no_update
     desc = (desc or '').strip() or ticker
     attuali = dc.read_current()
     if desc in attuali:
@@ -1605,6 +1610,12 @@ def at_add_asset(n, invio, ticker, desc, cur):
         return no_update, msg, no_update, no_update
     nomi = [o['value'] for o in _asset_options()]
     return _build_asset_grid(nomi, [desc]), msg, desc, _ar_opzioni('', desc)
+
+
+# Ricerca del titolo su Yahoo nella riga «Aggiungi asset»: alla scelta riempie
+# descrizione e valuta.
+ricerca_yahoo.collega(app, 'at-add-ticker', id_desc='at-add-desc', id_valuta='at-add-cur',
+                      valute=None)
 
 
 @app.callback(
@@ -1728,7 +1739,7 @@ def _ar_opzioni(testo, valore):
     if len(testo) >= 2:
         for q in valutazione._yahoo_cerca(testo):
             v = f"yf:{q['symbol']}"
-            et = f"{q['symbol']} — {q['nome']}" + (f" · {q['borsa']}" if q['borsa'] else '')
+            et = ricerca_yahoo.etichetta(q)
             _AR_NOMI[v] = et
             yahoo.append({'label': et, 'value': v, 'search': f"{testo} {et}"})
         su = testo.upper()

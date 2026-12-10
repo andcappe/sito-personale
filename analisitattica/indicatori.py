@@ -29,6 +29,7 @@ from dash import html, dcc, dash_table, Input, Output, State, no_update, callbac
 from dash.exceptions import PreventUpdate
 
 import data_core as dc
+import ricerca_yahoo
 
 # ── Predefiniti ──────────────────────────────────────────────────────────────
 _BASE_DEF = 14                   # finestra base di RSI e stocastico
@@ -473,8 +474,9 @@ def layout():
                 html.Div([
                     html.Span('Aggiungi asset al file personale', style=_SOTTO),
                     html.Div([
-                        dcc.Input(id='ind-add-ticker', placeholder='Ticker Yahoo (es. AAPL)',
-                                  debounce=False, style={'width': '150px'}),
+                        dcc.Dropdown(id='ind-add-ticker', options=[], searchable=True,
+                                     clearable=True, placeholder='🔎 ' + ricerca_yahoo.SEGNAPOSTO,
+                                     style={'flex': '1 1 100%', 'font-size': '12px'}),
                         dcc.Input(id='ind-add-desc', placeholder='Descrizione (facoltativa)',
                                   style={'flex': '1 1 160px', 'min-width': '0'}),
                         dcc.Dropdown(id='ind-add-valuta', options=_VALUTE, value='EUR',
@@ -616,16 +618,16 @@ def register_callbacks(app):
     @app.callback(
         Output('ind-add-stato', 'children'), Output('ind-nuovo', 'data'),
         Output('ind-add-ticker', 'value'), Output('ind-add-desc', 'value'),
-        Input('ind-add-btn', 'n_clicks'), Input('ind-add-ticker', 'n_submit'),
+        Input('ind-add-btn', 'n_clicks'),
         State('ind-add-ticker', 'value'), State('ind-add-desc', 'value'),
         State('ind-add-valuta', 'value'),
         running=[(Output('ind-add-btn', 'disabled'), True, False)],
         prevent_initial_call=True,
     )
-    def _ind_aggiungi(n, invio, ticker, desc, valuta):
+    def _ind_aggiungi(n, ticker, desc, valuta):
         ticker = (ticker or '').strip().upper()
         if not ticker:
-            return '⚠ Scrivi il ticker Yahoo (es. AAPL, SWDA.MI, BTC-USD)', no_update, no_update, no_update
+            return '⚠ Cerca il titolo per nome, ticker o ISIN e sceglilo dall\'elenco', no_update, no_update, no_update
         desc = (desc or '').strip() or ticker
         attuali = dc.read_current()
         if desc in attuali:
@@ -636,4 +638,8 @@ def register_callbacks(app):
         ok, msg = dc.add_asset_to_current(ticker, desc, valuta or 'EUR')
         if not ok:
             return msg, no_update, no_update, no_update
-        return msg, desc, '', ''
+        return msg, desc, None, ''
+
+    # Ricerca del titolo su Yahoo: alla scelta riempie descrizione e valuta.
+    ricerca_yahoo.collega(app, 'ind-add-ticker', id_desc='ind-add-desc', id_valuta='ind-add-valuta',
+                          valute=tuple(_VALUTE))
