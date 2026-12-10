@@ -129,10 +129,10 @@ CAMPI = [
     ('spesa_lei',    'Spese previste per {lei}',      0,  500, '€/anno', 'Redditi e spese', '', 'lei'),
     ('spesa_figlio', 'Spese previste per {figlio}',   0,  500, '€/anno', 'Redditi e spese',
      'Valgono fino all’età in cui {figlio} è autonomo (sezione Scenari avversi).', 'figlio'),
-    ('spesa_ridotta','Spesa dopo l’uscita dal lavoro', 0, 500, '€/anno', 'Redditi e spese',
+    ('spesa_ridotta','Spesa dopo l’uscita dal lavoro', None, 500, '€/anno', 'Redditi e spese',
      'Spese comuni e degli adulti dall’anno in cui ha smesso di lavorare l’ultimo di loro '
-     '(quelle dei figli e degli altri a carico continuano a parte). Metterla pari alla '
-     'somma di queste spese per non ipotizzare alcun taglio.', ''),
+     '(quelle dei figli e degli altri a carico continuano a parte). Lasciata vuota resta '
+     'uguale alla somma di queste spese: nessun taglio.', ''),
 
     ('stop_lui',     '{lui} smette di lavorare a',     67,   1, 'anni', 'Uscita dal lavoro', '', ''),
     ('stop_lei',     '{lei} smette di lavorare a',     67,   1, 'anni', 'Uscita dal lavoro', '', 'lei'),
@@ -166,6 +166,15 @@ CAMPI = [
      'Il cambio di fase scatta nello stesso anno in cui parte la spesa ridotta.', ''),
     ('inflazione',   'Inflazione',                  2.0, 0.25, '%/anno', 'Mercato', '', ''),
 
+    ('quota_risp',   'Quota del risparmio investita nel portafoglio', 100, 5, '%', 'Risparmio',
+     'Il risparmio è ciò che avanza ogni anno: redditi (poi pensioni) meno spese. Questa '
+     'quota va nel portafoglio del profilo di rischio; il resto si accumula in liquidità '
+     '(conto deposito), da cui si preleva per prima quando le spese superano le entrate. '
+     '100% = tutto investito.', ''),
+    ('rend_liq',     'Rendimento della liquidità',   2.0, 0.25, '%/anno lordo', 'Risparmio',
+     'Conto deposito o conto corrente remunerato: interessi tassati al 26%, senza rischio '
+     'di mercato. Sotto l’inflazione la liquidità perde potere d’acquisto.', ''),
+
     ('tassa',        'Imposta su plusvalenze',     26.0, 0.5,  '%', 'Fisco', '', ''),
     ('bollo',        'Imposta di bollo dossier',   0.20, 0.05, '%/anno', 'Fisco', '', ''),
 
@@ -193,12 +202,13 @@ CAMPI = [
      'il solo {figlio}.', 'figlio'),
 ]
 
-# L'ordine in cui si compila: prima chi e' e con che cosa parte, poi come e'
-# investito e che cosa gli trattiene il fisco — i tre blocchi che decidono il
-# rendimento del patrimonio — e solo dopo redditi, lavoro, pensioni e obiettivi.
+# L'ordine in cui si compila: prima chi e' e con che cosa parte, poi redditi e
+# spese (da cui nasce il risparmio), lavoro e pensioni, come si investe il
+# risparmio, e solo dopo mercato, fisco e obiettivi.
 # Il profilo di rischio si incastra prima di «Mercato» perche' ne riempie i campi.
-_ORDINE_GRUPPI = ['Famiglia', 'Patrimonio', 'Mercato', 'Fisco', 'Redditi e spese',
-                  'Uscita dal lavoro', 'Previdenza', 'Obiettivi', 'Scenari avversi']
+_ORDINE_GRUPPI = ['Famiglia', 'Patrimonio', 'Redditi e spese', 'Uscita dal lavoro',
+                  'Previdenza', 'Risparmio', 'Mercato', 'Fisco', 'Obiettivi',
+                  'Scenari avversi']
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -554,6 +564,8 @@ def totali_persone(p, comp):
     p['patrimonio'] = float(sum(x[1] for x in persone))
     p['carico'] = float(sum(x[2] for x in persone))
     p['spesa'] = float(sum(x[1] for x in spese))
+    if p.get('spesa_ridotta') is None:          # campo vuoto: nessun taglio in pensione
+        p['spesa_ridotta'] = p['spesa']
     return p
 
 
@@ -798,6 +810,11 @@ def simula(p, prof, n=None, seme=SEME):
 
     W = np.full(n, float(p['patrimonio']))
     B = np.full(n, float(p['carico']))
+    # Liquidita': la parte del risparmio non investita (quota_risp < 100%). Rende
+    # rend_liq al netto dell'imposta sugli interessi e copre per prima i deficit.
+    L = np.zeros(n)
+    quota = min(max(float(p.get('quota_risp', 100)) / 100, 0.0), 1.0)
+    r_liq = float(p.get('rend_liq', 0)) / 100 * (1 - tau)
     fallito = np.zeros(n, dtype=bool)
     traccia = np.zeros((T + 1, n))
     traccia[0] = W
@@ -809,10 +826,14 @@ def simula(p, prof, n=None, seme=SEME):
 
         if flusso >= 0:
             # Si compra: sale il valore e sale anche il costo di carico.
-            W = W + flusso
-            B = B + flusso
+            investito = flusso * quota
+            W = W + investito
+            B = B + investito
+            L = L + (flusso - investito)
         else:
-            netto_serve = -flusso
+            dalla_liq = np.minimum(L, -flusso)
+            L = L - dalla_liq
+            netto_serve = -flusso - dalla_liq
             attivo = W > 0
             g = np.zeros(n)
             np.divide(W - B, W, out=g, where=attivo)
@@ -830,7 +851,8 @@ def simula(p, prof, n=None, seme=SEME):
         W = W * (1 + R[t])
         W = W * (1 - bollo)
         W = np.where(fallito, 0.0, np.maximum(W, 0.0))
-        traccia[t + 1] = W
+        L = np.where(fallito, 0.0, L * (1 + r_liq))
+        traccia[t + 1] = W + L
 
     deflat = (1 + infl) ** np.arange(T + 1)
     traccia_reale = traccia / deflat[:, None]
@@ -1136,6 +1158,33 @@ def _righe_portafoglio(mercato):
     return righe
 
 
+def risparmio_in_pensione(p, prof, comp):
+    """Risparmio mensile (€ di oggi) nel primo anno in cui tutti gli adulti hanno
+    smesso di lavorare e percepiscono la pensione: pensioni meno spese. Torna
+    (importo, anni da oggi) oppure None se quell'anno cade oltre l'orizzonte."""
+    quali = ['lui', 'lei'] if 'lei' in comp else ['lui']
+    t = max([int(prof.get('anno_pens') or 0)]
+            + [int(p[f'eta_pens_{k}'] - p[f'eta_{k}']) for k in quali])
+    t = max(t, 0)
+    if t >= prof['anni']:
+        return None
+    return float(prof['reddito'][t] - prof['spesa'][t]) / 12, t
+
+
+def _frase_risparmio(p):
+    """Dove va il risparmio, a parole."""
+    q = min(max(p.get('quota_risp', 100), 0), 100)
+    liq = f"{p.get('rend_liq', 0):.2f}".replace('.', ',')
+    if q >= 100:
+        return 'Ogni euro risparmiato va nel portafoglio del profilo di rischio.'
+    if q <= 0:
+        return (f'Il risparmio resta tutto in liquidità al {liq}% lordo e il portafoglio '
+                'non riceve nuovi versamenti.')
+    return (f'Del risparmio il {q:.0f}% va nel portafoglio del profilo di rischio e il '
+            f'{100 - q:.0f}% in liquidità al {liq}% lordo, da cui si preleva per prima '
+            'quando le spese superano le entrate.')
+
+
 def _frase_fasi(p, comp, nomi):
     """Le due fasi del piano dette a parole: quando finisce l'accumulo, che cosa
     cambia nel portafoglio e che cosa cambia nella spesa. Il lettore deve poter
@@ -1173,8 +1222,20 @@ def _frase_fasi(p, comp, nomi):
     return testo
 
 
+def _frase_pensione(p, ris_pens, nomi, comp):
+    if ris_pens is None:
+        return 'L’uscita dal lavoro con pensione cade oltre l’orizzonte del piano.'
+    v, t = ris_pens
+    chi = 'entrambi sono' if 'lei' in comp else f"{nomi['lui']} è"
+    if v >= 0:
+        return (f"Quando {chi} in pensione (fra {t} anni) le pensioni superano le spese: "
+                f"il risparmio è di {_eur(v)} al mese, in euro di oggi.")
+    return (f"Quando {chi} in pensione (fra {t} anni) le pensioni non coprono le spese: "
+            f"mancano {_eur(-v)} al mese, in euro di oggi, prelevati dal capitale.")
+
+
 def relazione(p, comp, nomi, scenario, ris, righe, marg, soglia, offsets, curve,
-              mercato=None):
+              mercato=None, ris_pens=None):
     """La relazione in prosa: chi è il nucleo, da dove parte, che cosa dicono i
     numeri, che cosa può andare storto, che cosa fare. È scritta dai risultati
     appena calcolati, quindi si aggiorna da sé a ogni modifica dei parametri."""
@@ -1237,6 +1298,7 @@ def relazione(p, comp, nomi, scenario, ris, righe, marg, soglia, offsets, curve,
              f"{_eur(p['spesa_ridotta'])} l’anno."
              if p['spesa_ridotta'] != p['spesa'] else
              '. La spesa è ipotizzata invariata anche dopo l’uscita dal lavoro.'),
+        _par(_frase_pensione(p, ris_pens, nomi, comp) + ' ' + _frase_risparmio(p)),
         _par(_frase_fasi(p, comp, nomi)),
     ] + _righe_portafoglio(mercato)))
 
@@ -1694,7 +1756,7 @@ def _campo(idc, etichetta, default, passo, suffisso, nota):
                           'display': 'block', 'marginBottom': '2px'}),
         html.Div([
             dcc.Input(id=f'pl-{idc}', type='number', value=default, step=passo,
-                      debounce=True,
+                      debounce=True, placeholder='uguale' if default is None else None,
                       style={'width': '104px', 'padding': '4px 7px', 'fontSize': '12px',
                              'border': '1px solid #ccd9ee', 'borderRadius': '5px',
                              'fontFamily': 'Inter, sans-serif'}),
@@ -1969,6 +2031,7 @@ def _sezione(titolo, corpo, aperto=True):
 _TITOLO_GRUPPO = {'Famiglia': 'Famiglia', 'Patrimonio': 'Patrimonio', 'Mercato': 'Mercato',
                   'Fisco': 'Fisco', 'Redditi e spese': 'Redditi e spese',
                   'Uscita dal lavoro': 'Uscita dal lavoro', 'Previdenza': 'Previdenza',
+                  'Risparmio': 'Come investire il risparmio',
                   'Obiettivi': 'Obiettivi', 'Scenari avversi': 'Scenari avversi'}
 
 
@@ -2305,6 +2368,9 @@ def register_callbacks(app):
         ha_lei = 'lei' in comp
         redditi = p['reddito_lui'] + (p['reddito_lei'] if ha_lei else 0)
         risparmio = (redditi - p['spesa'] + saldo_conviventi(p)) / 12
+        ris_pens = risparmio_in_pensione(p, prof, comp)
+        quota_txt = (f" · {p['quota_risp']:.0f}% investito"
+                     if p['quota_risp'] < 100 else ' · tutto investito')
         chiave = 'entrambi' if ha_lei else 'solo'
         primo = prima_uscita(offsets, curve[chiave], soglia)
 
@@ -2338,7 +2404,7 @@ def register_callbacks(app):
         # piano — e solo dopo il portafoglio da solo e la relazione in prosa.
         return html.Div([
             _titolo('Riepilogo del piano',
-                    'I quattro numeri che rispondono alla domanda: regge o no.',
+                    'I numeri che rispondono alla domanda: regge o no.',
                     margine='0'),
             html.Div([
                 _card('Piani riusciti', f"{ris['prob']:.1f}%",
@@ -2348,9 +2414,14 @@ def register_callbacks(app):
                 _card('Patrimonio a fine piano', _eur(med),
                       f"mediana a {p['orizzonte']:.0f} anni, in € di oggi · "
                       f"5° percentile {_eur(p05)}"),
-                _card('Risparmio implicito', _eur(risparmio) + '/mese',
-                      'reddito netto meno spesa',
+                _card('Risparmio oggi', _eur(risparmio) + '/mese',
+                      'redditi netti meno spese' + quota_txt,
                       BLU if risparmio >= 0 else ROSSO),
+                _card('Risparmio in pensione',
+                      (_eur(ris_pens[0]) + '/mese') if ris_pens else '—',
+                      (f"pensioni meno spese, fra {ris_pens[1]} anni · € di oggi"
+                       if ris_pens else 'oltre l’orizzonte del piano'),
+                      BLU if (ris_pens and ris_pens[0] >= 0) else ROSSO),
             ], style={'display': 'flex', 'gap': '10px', 'flexWrap': 'wrap',
                       'marginBottom': '14px'}),
 
@@ -2382,7 +2453,7 @@ def register_callbacks(app):
                       'marginBottom': '12px', 'lineHeight': '1.5'}),
 
             relazione(p, comp, nomi, scenario, ris, righe, marg, soglia, offsets, curve,
-                      mercato),
+                      mercato, ris_pens),
 
             _titolo('Quando si può smettere di lavorare',
                     'Probabilità che il piano regga, al variare della data di uscita. '
