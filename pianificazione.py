@@ -899,10 +899,9 @@ def simula(p, prof, n=None, seme=SEME):
         fatt   = (1 + infl) ** (t + 1)
         flusso = float(prof['reddito'][t] - prof['spesa'][t]) * fatt
 
-        if flusso >= 0:
-            S = S + flusso
-            SB = SB + flusso
-        else:
+        # Il risparmio dell'anno entra a fine anno: lo stipendio non rende mentre
+        # lo si guadagna. Le spese scoperte si prelevano invece a inizio anno.
+        if flusso < 0:
             S, SB, manca = _preleva(S, SB, np.full(n, -flusso), tau)
             W, B, manca = _preleva(W, B, manca, tau)
             ko = manca > 1e-6
@@ -917,6 +916,9 @@ def simula(p, prof, n=None, seme=SEME):
             S = S * (1 - bollo)               # dossier titoli: stesso bollo del patrimonio
         else:
             SB = S                            # interessi gia' tassati: nessuna plusvalenza
+        if flusso > 0:
+            S = S + flusso
+            SB = SB + flusso
         S = np.where(fallito, 0.0, np.maximum(S, 0.0))
         traccia[t + 1] = W + S
 
@@ -970,10 +972,7 @@ def percorso(p, prof, con_flussi=True):
         if con_flussi:
             ent[t], usc[t] = float(prof['reddito'][t]) * fi, float(prof['spesa'][t]) * fi
         flusso = ent[t] - usc[t]
-        if flusso >= 0:
-            S, SB = S + flusso, SB + flusso
-            versato += flusso
-        else:
+        if flusso < 0:   # il risparmio (flusso > 0) entra a fine anno, più sotto
             prima = float(W[0] + S[0])
             S, SB, manca = _preleva(S, SB, np.array([-flusso]), tau)
             W, B, manca = _preleva(W, B, manca, tau)
@@ -996,6 +995,9 @@ def percorso(p, prof, con_flussi=True):
         bollo_pag += b_t
         bol[t] = b_t
         riv[t] = float(W[0] + S[0]) + b_t - dopo_flussi
+        if flusso > 0:
+            S, SB = S + flusso, SB + flusso
+            versato += flusso
         W_[t + 1], S_[t + 1] = W[0], S[0]
     plus = max(0.0, float(W[0] - B[0])) + max(0.0, float(S[0] - SB[0]))
     return {'T': T, 'k': k, 'mu': mu, 'r_s': r_s, 'W': W_, 'S': S_,
@@ -1274,7 +1276,7 @@ def _blocco_percorso(p, prof, mercato, nomi):
     # spese, più rivalutazione, meno bollo e imposte sui titoli venduti.
     cap = tutto['W'] + tutto['S']
     imposte = (cap[:-1] + tutto['entrate'] - tutto['uscite'] + tutto['rivalutazione']
-               - tutto['bollo_anno'] - cap[1:] - tutto['scoperto'])
+               - tutto['bollo_anno'] - cap[1:] + tutto['scoperto'])
     imposte[np.abs(imposte) < 0.5] = 0.0
     colonne = [('Età', None), ('Capitale a inizio anno', None),
                ('Redditi e pensioni', tutto['entrate']), ('Spese', tutto['uscite']),
@@ -2402,7 +2404,7 @@ def _campo_dest_risparmio():
     return html.Div([
         html.Label('Dove va il risparmio', style={'fontSize': '11px', 'color': '#333',
                                                    'display': 'block', 'marginBottom': '2px'}),
-        dcc.Dropdown(id='pl-dest_risp', value='cauto', clearable=False, searchable=False,
+        dcc.Dropdown(id='pl-dest_risp', value='fermo', clearable=False, searchable=False,
                      options=[{'label': n, 'value': k} for k, n in DEST_RISPARMIO],
                      style={'fontSize': '12px', 'maxWidth': '260px'}),
         html.Div('Il risparmio è ciò che avanza ogni anno dai redditi, poi dalle pensioni, '
