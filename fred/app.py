@@ -2128,6 +2128,9 @@ html.fred-embed .nb-tendina { display: none !important; }
 .mc-riga { display:flex; gap:10px; align-items:stretch; }
 .mc-fonte { flex: 0 1 auto; }
 /* riquadro dei comandi di un grafico (vista/periodo, MV=PQ): tutto centrato, slider al massimo 900 px */
+.yc-graf { margin-top: 30px; }
+.yc-graf .modebar-container { top: -28px !important; }
+.yc-graf .modebar { background: transparent !important; }
 .mc-comandi { background:#fff; border:1px solid #cbd5e1; border-radius:6px; padding:8px 12px 6px;
               margin:0 0 8px; display:flex; flex-direction:column; align-items:center; gap:6px;
               text-align:center; box-sizing:border-box; }
@@ -2369,6 +2372,15 @@ def _yields_tab_layout():
             ],
             value="both", inline=True, **_RADIO,
         ),
+        # solo in Confronto: USA ed Europa nello stesso riquadro o in due riquadri
+        html.Div(dcc.RadioItems(
+            id="yields-layout",
+            options=[
+                {"label": " Sovrapposti", "value": "insieme"},
+                {"label": " Separati",    "value": "separati"},
+            ],
+            value="insieme", inline=True, **_RADIO,
+        ), id="yields-layout-wrap"),
         html.Div([
             dcc.RangeSlider(
                 id="yields-slider",
@@ -2388,7 +2400,7 @@ def _yields_tab_layout():
     grafici = [
         html.Div(id="wrap-yields-history", children=[
             dcc.Loading(type="circle", children=[
-                dcc.Graph(id="chart-yields-history",
+                dcc.Graph(id="chart-yields-history", className="yc-graf",
                           figure=empty_fig("Caricamento..."),
                           style={"height": "560px", "width": "100%"},
                           config={"responsive": True, "scrollZoom": True}),
@@ -2403,7 +2415,7 @@ def _yields_tab_layout():
                style={"padding": "5px 10px", "background": "#eaf4fb",
                       "border": "1px solid #aed6f1", "margin-top": "8px"}),
             dcc.Loading(type="circle", children=[
-                dcc.Graph(id="chart-yields-curve",
+                dcc.Graph(id="chart-yields-curve", className="yc-graf",
                           figure=empty_fig("Caricamento..."),
                           style={"height": "560px", "width": "100%"},
                           config={"responsive": True, "scrollZoom": True}),
@@ -2420,142 +2432,76 @@ def _yields_tab_layout():
 
 
 def _pil_unified_tab_layout():
+    """PIL a sezioni come la Curva dei Tassi: Fonte, Serie Storiche (una colonna per USA o
+    Europa, due in Confronto, ognuna con «Tutto» / «Niente») e Grafici, con in testa il
+    riquadro della vista (Valori Assoluti / Δ% YoY / Cumulata: uno, due o tre grafici) e
+    dello slider del periodo. Stessi id di prima, salvo «pil-sel-all» / «pil-sel-none», che
+    sono diventati i pulsanti di colonna."""
+    fonte = html.Div([
+        dcc.RadioItems(
+            id="pil-source",
+            options=[
+                {"label": " 🇺🇸 USA",      "value": "usa"},
+                {"label": " 🇪🇺 Europa",   "value": "eur"},
+                {"label": " 🆚 Confronto", "value": "both"},
+            ],
+            value="usa", inline=True, **_RADIO,
+        ),
+        html.Div(
+            dcc.Dropdown(
+                id="pil-geo",
+                options=[{"label": v, "value": k} for k, v in EUROSTAT_GEO.items()],
+                value="EA20", clearable=False,
+                style={"font-size": "10px", "min-width": "160px"},
+            ),
+            id="pil-geo-wrapper",
+            style={"display": "none", "margin-left": "8px"},
+        ),
+        html.Button("🔄  Carica PIL", id="btn-reload-pil", n_clicks=0,
+                    style={"background": "#1a5276", "color": "white",
+                           "border": "none", "padding": "7px 16px",
+                           "border-radius": "5px", "cursor": "pointer",
+                           "font-size": "12px", "font-weight": "bold"}),
+        html.Div(id="pil-status",
+                 style={"font-size": "11px", "color": "#444", "font-style": "italic",
+                        "flex-basis": "100%"}),
+    ], style={"display": "flex", "flex-wrap": "wrap", "align-items": "center", "gap": "8px 14px"})
+
+    vista = html.Div([
+        dcc.Checklist(
+            id="pil-view",
+            options=[
+                {"label": " Valori Assoluti", "value": "abs"},
+                {"label": " Δ% YoY",          "value": "yoy"},
+                {"label": " Cumulata %",      "value": "cum"},
+            ],
+            value=["yoy"], inline=True,
+            style={"font-size": "11px"},
+            inputStyle={"margin-right": "3px"},
+            labelStyle={"margin-right": "12px"},
+        ),
+        _slider_area("pil-slider", "pil-slider-label"),
+    ], className="mc-comandi")
+
+    serie = html.Div(id="pil-checklist-container", children="— carica i dati —",
+                     style={"font-size": "10px", "color": "#888"})
+
+    def _grafico(nome):
+        return html.Div(id=f"wrap-pil-{nome}", children=[
+            dcc.Loading(type="circle", children=[
+                dcc.Graph(id=f"chart-pil-{nome}", className="yc-graf",
+                          figure=empty_fig("Carica i dati con 🔄 Carica PIL"),
+                          style={"height": "75vh", "width": "100%"},
+                          config={"responsive": True, "scrollZoom": True}),
+            ]),
+        ])
+
     return html.Div([
-        # ── Barra controlli ──────────────────────────────────────────────────
-        html.Div([
-            html.Div([
-                html.Label("Fonte:", style={"font-size": "11px", "font-weight": "bold",
-                                             "margin-right": "8px", "white-space": "nowrap"}),
-                dcc.RadioItems(
-                    id="pil-source",
-                    options=[
-                        {"label": " 🇺🇸 USA",     "value": "usa"},
-                        {"label": " 🇪🇺 Europa",  "value": "eur"},
-                        {"label": " 🆚 Entrambi", "value": "both"},
-                    ],
-                    value="usa", inline=True,
-                    style={"font-size": "11px"},
-                    inputStyle={"margin-right": "3px"},
-                    labelStyle={"margin-right": "12px"},
-                ),
-                html.Div(
-                    dcc.Dropdown(
-                        id="pil-geo",
-                        options=[{"label": v, "value": k} for k, v in EUROSTAT_GEO.items()],
-                        value="EA20", clearable=False,
-                        style={"font-size": "10px", "min-width": "160px"},
-                    ),
-                    id="pil-geo-wrapper",
-                    style={"display": "none", "margin-left": "8px"},
-                ),
-            ], style={"display": "flex", "align-items": "center",
-                      "background": "#f3e5f5", "border": "1px solid #ce93d8",
-                      "border-radius": "4px", "padding": "5px 12px",
-                      "margin-right": "14px"}),
-
-            html.Div([
-                html.Label("Vista:", style={"font-size": "11px", "font-weight": "bold",
-                                             "margin-right": "8px", "white-space": "nowrap"}),
-                dcc.Checklist(
-                    id="pil-view",
-                    options=[
-                        {"label": " Valori Assoluti", "value": "abs"},
-                        {"label": " Δ% YoY",          "value": "yoy"},
-                        {"label": " Cumulata %",      "value": "cum"},
-                    ],
-                    value=["yoy"], inline=True,
-                    style={"font-size": "11px"},
-                    inputStyle={"margin-right": "3px"},
-                    labelStyle={"margin-right": "12px"},
-                ),
-            ], style={"display": "flex", "align-items": "center",
-                      "background": "#fff8e1", "border": "1px solid #ffe082",
-                      "border-radius": "4px", "padding": "5px 12px",
-                      "margin-right": "14px"}),
-
-            html.Button("🔄  Carica PIL", id="btn-reload-pil", n_clicks=0,
-                        style={"background": "#1a5276", "color": "white",
-                               "border": "none", "padding": "7px 16px",
-                               "border-radius": "5px", "cursor": "pointer",
-                               "font-size": "12px", "font-weight": "bold"}),
-
-            html.Div(id="pil-status",
-                     style={"font-size": "11px", "color": "#444",
-                            "margin-left": "14px", "font-style": "italic"}),
-
-        ], style={"display": "flex", "align-items": "center",
-                  "padding": "8px 16px", "background": "#f0f4fa",
-                  "border-bottom": "1px solid #dee2e6",
-                  "flex-wrap": "wrap", "gap": "8px"}),
-
-        html.Div([
-            # ── Sidebar ──────────────────────────────────────────────────────
-            html.Div([
-                html.Div(html.B("Serie attive", style={"font-size": "11px"}),
-                         style={"padding-bottom": "6px", "margin-bottom": "8px",
-                                "border-bottom": "2px solid #ccc"}),
-                html.Div(id="pil-checklist-container",
-                         children="— carica i dati —",
-                         style={"font-size": "10px", "color": "#888"}),
-                html.Hr(style={"margin": "10px 0"}),
-                html.Div([
-                    html.Button("✔ Tutto", id="pil-sel-all", n_clicks=0,
-                                style={"font-size": "9px", "padding": "2px 7px",
-                                       "margin-right": "4px", "cursor": "pointer"}),
-                    html.Button("✘ Niente", id="pil-sel-none", n_clicks=0,
-                                style={"font-size": "9px", "padding": "2px 7px",
-                                       "cursor": "pointer"}),
-                ], style={"display": "flex"}),
-            ], style={"width": "230px", "min-width": "220px", "padding": "12px",
-                      "border-right": "1px solid #ddd",
-                      "height": "calc(100vh - 130px)",
-                      "overflow-y": "auto", "background": "#fafafa"}),
-
-            # ── Grafici ──────────────────────────────────────────────────────
-            html.Div([
-                html.Div([
-                    dcc.RangeSlider(
-                        id="pil-slider", min=0, max=1, value=[0, 1],
-                        marks={}, step=86400 * 30,
-                        tooltip={"placement": "bottom", "always_visible": False},
-                    ),
-                    html.Div(id="pil-slider-label",
-                             style={"font-size": "10px", "color": "#666",
-                                    "text-align": "center", "margin-top": "2px"}),
-                ], style={"padding": "8px 28px 2px"}),
-
-                html.Div(id="wrap-pil-abs", children=[
-                    dcc.Loading(type="circle", children=[
-                        dcc.Graph(id="chart-pil-abs",
-                                  figure=empty_fig("Carica i dati con 🔄 Carica PIL"),
-                                  style={"height": "75vh"},
-                                  config={"responsive": True, "scrollZoom": True}),
-                    ]),
-                ]),
-
-                html.Div(id="wrap-pil-yoy", children=[
-                    dcc.Loading(type="circle", children=[
-                        dcc.Graph(id="chart-pil-yoy",
-                                  figure=empty_fig("Carica i dati con 🔄 Carica PIL"),
-                                  style={"height": "75vh"},
-                                  config={"responsive": True, "scrollZoom": True}),
-                    ]),
-                ]),
-
-                html.Div(id="wrap-pil-cum", children=[
-                    dcc.Loading(type="circle", children=[
-                        dcc.Graph(id="chart-pil-cum",
-                                  figure=empty_fig("Carica i dati con 🔄 Carica PIL"),
-                                  style={"height": "75vh"},
-                                  config={"responsive": True, "scrollZoom": True}),
-                    ]),
-                ]),
-
-            ], style={"flex": "1", "min-width": "0",
-                      "overflow-y": "auto",
-                      "height": "calc(100vh - 130px)"}),
-        ], style={"display": "flex"}),
-    ])
+        _sezione("Fonte", fonte, aperto=False),
+        _sezione("Serie Storiche", serie),
+        _sezione("Grafici", html.Div([vista] + [_grafico(n) for n in ("abs", "yoy", "cum")],
+                                     className="mc-serie-graf")),
+    ], className="mc-pagina")
 
 
 def _gdp_tab_layout():
@@ -4595,6 +4541,7 @@ app.layout = html.Div([
     dcc.Store(id="store-upload-meta"),
     dcc.Store(id="store-yields"),
     dcc.Store(id="store-yields-eur"),
+    dcc.Store(id="yc-pulsanti-cell"),
     dcc.Store(id="store-gdp"),
     dcc.Store(id="store-shock"),
     dcc.Store(id="store-eurostat"),
@@ -5547,15 +5494,20 @@ def yield_sel_desel(_t, _n, ids, valori):
     Output("wrap-yields-history",      "style"),
     Output("wrap-yields-curve",        "style"),
     Output("chart-yields-curve",       "style"),
+    Output("chart-yields-history",     "style"),
+    Output("yields-layout-wrap",       "style"),
     Input("store-yields",                          "data"),
     Input("store-yields-eur",                      "data"),
     Input("yields-slider",                         "value"),
     Input({"type": "yield-check", "index": ALL},   "value"),
     Input("yields-view",                           "value"),
     Input("yields-source",                         "value"),
+    Input("yields-layout",                         "value"),
     prevent_initial_call=False,
 )
-def update_yields(usa_data, eur_data, slider_val, checks, view, source):
+def update_yields(usa_data, eur_data, slider_val, checks, view, source, disposizione):
+    separati = source == "both" and disposizione == "separati"
+    stile_scelta = {} if source == "both" else {"display": "none"}
     # ── costruisce df combinato in base alla fonte selezionata ────────────────
     frames = {}
     if source in ("usa", "both") and usa_data:
@@ -5571,7 +5523,8 @@ def update_yields(usa_data, eur_data, slider_val, checks, view, source):
 
     if not frames:
         f = empty_fig("Carica i tassi con 🔄 Ricarica tassi")
-        return f, f, {"display": "block"}, {"display": "block"}, _YC_STILE(560)
+        return (f, f, {"display": "block"}, {"display": "block"}, _YC_STILE(560),
+                _YC_STILE(560), stile_scelta)
 
     df = pd.DataFrame(frames).sort_index()
 
@@ -5596,6 +5549,8 @@ def update_yields(usa_data, eur_data, slider_val, checks, view, source):
     else:
         fig_hist = make_line_chart(df[avail].loc[start:end], "Tassi — Valori Assoluti (%)",
                                    "Tasso (%)", False)
+        if separati:
+            fig_hist = _yc_in_due(fig_hist, legenda_in_alto=True)
 
     # ── Snapshot curva dei rendimenti ─────────────────────────────────────────
     altezza_curva = 560
@@ -5681,19 +5636,13 @@ def update_yields(usa_data, eur_data, slider_val, checks, view, source):
                             xanchor="left", x=0,
                             entrywidthmode="fraction", entrywidth=0.5,
                             font=dict(size=11), bgcolor="rgba(0,0,0,0)"),
-                updatemenus=[dict(
-                    type="buttons", direction="right", showactive=False,
-                    x=0, xanchor="left", y=1, yanchor="bottom",
-                    pad=dict(l=0, r=0, t=0, b=8), font=dict(size=11),
-                    bgcolor="#ffffff", bordercolor="#ccc",
-                    buttons=[
-                        dict(label="✓ Tutto",  method="restyle", args=[{"visible": True}]),
-                        dict(label="✕ Niente", method="restyle", args=[{"visible": "legendonly"}]),
-                    ],
-                )],
+                updatemenus=_yc_pulsanti(fig_curve),
                 margin=dict(t=margine_t, b=40, l=56, r=16),
                 paper_bgcolor="white", plot_bgcolor="#f8f8f8",
             )
+            if separati:
+                fig_curve = _yc_in_due(fig_curve, legenda_in_alto=False)
+                altezza_curva += 340
             fig_curve.update_xaxes(showgrid=True, gridcolor="#e8e8e8",
                                    tickvals=[0,0.25,0.5,1,2,3,5,7,10,15,20,25,30],
                                    ticktext=["FF","3M","6M","1Y","2Y","3Y","5Y","7Y","10Y","15Y","20Y","25Y","30Y"])
@@ -5704,7 +5653,102 @@ def update_yields(usa_data, eur_data, slider_val, checks, view, source):
     if view == "history":  w_hist, w_curve = show, hide
     elif view == "curve":  w_hist, w_curve = hide, show
     else:                  w_hist, w_curve = show, show
-    return fig_hist, fig_curve, w_hist, w_curve, _YC_STILE(altezza_curva)
+    return (fig_hist, fig_curve, w_hist, w_curve, _YC_STILE(altezza_curva),
+            _YC_STILE(860 if separati and show_hist else 560), stile_scelta)
+
+
+def _yc_menu(i, idx, x, y, nome=""):
+    """Un solo pulsante per area che alterna «Deseleziona» / «Seleziona»: il primo clic
+    spegne le curve dell'area (args), il secondo le riaccende (args2), e la scritta cambia
+    con lo stato. Un menu per pulsante con active=-1, altrimenti args2 non si alterna."""
+    suff = f" {nome}" if nome else ""
+    via, su = f"✕ Deseleziona{suff}", f"✓ Seleziona{suff}"
+    chiave = f"updatemenus[{i}].buttons[0].label"
+    return dict(
+        type="buttons", direction="right", showactive=False, active=-1,
+        x=x, xanchor="left", y=y, yanchor="bottom",
+        pad=dict(l=0, r=0, t=0, b=8), font=dict(size=10),
+        bgcolor="#ffffff", bordercolor="#ccc",
+        buttons=[dict(label=via, method="update",
+                      args=[{"visible": "legendonly"}, {chiave: su}, idx],
+                      args2=[{"visible": True}, {chiave: via}, idx])],
+    )
+
+
+def _yc_pulsanti(fig):
+    """Pulsante sotto la legenda della curva, uno per area: in Confronto quello USA sotto
+    la colonna sinistra (USA) e quello Europa sotto la destra; ognuno spegne o riaccende
+    solo le curve della sua area."""
+    aree = []
+    for eu, x, nome in ((False, 0, "USA"), (True, 0.5, "Europa")):
+        idx = [i for i, tr in enumerate(fig.data) if ("🇪🇺" in (tr.name or "")) == eu]
+        if idx:
+            aree.append((idx, x, nome))
+    due = len(aree) > 1
+    return [_yc_menu(i, idx, x if due else 0, 1, nome if due else "")
+            for i, (idx, x, nome) in enumerate(aree)]
+
+
+def _yc_in_due(fig, legenda_in_alto):
+    """Confronto «Separati»: stessa figura divisa in due riquadri, USA sopra ed Europa sotto
+    (la bandiera è nel nome della serie). Legenda, pulsanti e margini restano quelli di
+    `fig`; il nome dell'area è nel titolo dell'asse y, così niente scritte sopra i riquadri
+    che urtino la legenda."""
+    # la curva ha i pulsanti anche sopra il riquadro Europa: serve più spazio fra i due
+    nuova = make_subplots(rows=2, cols=1, vertical_spacing=0.09 if legenda_in_alto else 0.17,
+                          shared_xaxes=legenda_in_alto)
+    for tr in fig.data:
+        nuova.add_trace(tr, row=2 if "🇪🇺" in (tr.name or "") else 1, col=1)
+    nuova.update_layout(fig.layout)
+    nuova.update_yaxes(title_text="🇺🇸 USA · Tasso (%)", row=1, col=1)
+    nuova.update_yaxes(title_text="🇪🇺 Europa · Tasso (%)", row=2, col=1)
+    nuova.update_xaxes(showgrid=True, gridcolor="#e8e8e8")
+    nuova.update_yaxes(showgrid=True, gridcolor="#e8e8e8")
+    if not legenda_in_alto and fig.layout.updatemenus:
+        # un pulsante Seleziona / Deseleziona per riquadro, solo per le curve della sua area
+        menu = []
+        for riga, eu in ((1, False), (2, True)):
+            idx = [i for i, tr in enumerate(nuova.data) if ("🇪🇺" in (tr.name or "")) == eu]
+            if not idx:
+                continue
+            y = nuova.layout["yaxis" if riga == 1 else "yaxis2"].domain[1]
+            menu.append(_yc_menu(len(menu), idx, 0, y))
+        nuova.update_layout(updatemenus=menu)
+        nuova.update_xaxes(title_text=None, row=1, col=1)
+    return nuova
+
+
+# Confronto «Sovrapposti»: il pulsante Europa sta sotto la colonna destra della legenda
+# (x = 0.5). Se il grafico è così stretto che toccherebbe quello USA, lo porta su una
+# seconda riga, a sinistra, e alza il margine di quanto serve.
+app.clientside_callback(
+    """
+    function(fig) {
+        const fai = function() {
+            const g = document.querySelector('#chart-yields-curve .js-plotly-plot');
+            if (!g || !g._fullLayout || !g._fullLayout._size) return;
+            const m = (g.layout && g.layout.updatemenus) || [];
+            if (m.length !== 2 || m[1].x !== 0.5) return;
+            const sz = g._fullLayout._size;
+            // sposta solo se il pulsante USA tocca quello Europa
+            const p = g.querySelectorAll('.updatemenu-button');
+            if (p.length < 2) return;
+            const usa = p[0].getBoundingClientRect(), eur = p[1].getBoundingClientRect();
+            if (usa.right + 6 <= eur.left) return;
+            const riga = 32;
+            Plotly.relayout(g, {
+                'updatemenus[0].y': 1 + riga / (sz.h - riga),
+                'updatemenus[1].x': 0,
+                'margin.t': (g.layout.margin.t || sz.t) + riga,
+            });
+        };
+        setTimeout(fai, 300); setTimeout(fai, 1200);
+        return window.dash_clientside.no_update;
+    }
+    """,
+    Output("yc-pulsanti-cell", "data"),
+    Input("chart-yields-curve", "figure"),
+)
 
 
 def _YC_STILE(alto):
@@ -5838,17 +5882,17 @@ def pil_populate_checklist(usa_gdp, eur_gdp, mon_data, mon_source, pil_source):
         ], style={"margin-bottom": "3px", "display": "flex", "align-items": "center"})
         for col in cols]
 
-    groups = {}  # group_key -> [col, ...]
-    rows   = []
+    groups   = {}  # group_key -> [col, ...]
+    rows_usa = []
+    rows_eur = []
 
     # ── PIL USA ──────────────────────────────────────────────────────────────
     if pil_source in ("usa", "both") and usa_gdp:
         df = pd.read_json(io.StringIO(usa_gdp), orient="split")
         cols = df.columns.tolist()
         groups["gdp-usa"] = cols
-        rows.append(_header("📦 PIL USA 🇺🇸", "#b71c1c", "#ffebee", "gdp-usa"))
-        rows += _check_rows(cols, "#b71c1c")
-        rows.append(html.Hr(style={"margin": "6px 0"}))
+        rows_usa.append(_header("📦 PIL USA 🇺🇸", "#b71c1c", "#ffebee", "gdp-usa"))
+        rows_usa += _check_rows(cols, "#b71c1c")
 
     # ── Serie Monetarie USA ──────────────────────────────────────────────────
     if pil_source in ("usa", "both") and mon_data:
@@ -5862,18 +5906,16 @@ def pil_populate_checklist(usa_gdp, eur_gdp, mon_data, mon_source, pil_source):
             cols = []
         if cols:
             groups["mon-usa"] = cols
-            rows.append(_header("💰 Monetarie USA 🇺🇸", "#e65100", "#fff3e0", "mon-usa"))
-            rows += _check_rows(cols, "#e65100")
-            rows.append(html.Hr(style={"margin": "6px 0"}))
+            rows_usa.append(_header("💰 Monetarie USA 🇺🇸", "#e65100", "#fff3e0", "mon-usa"))
+            rows_usa += _check_rows(cols, "#e65100")
 
     # ── PIL Europa ───────────────────────────────────────────────────────────
     if pil_source in ("eur", "both") and eur_gdp:
         df = pd.read_json(io.StringIO(eur_gdp), orient="split")
         cols = df.columns.tolist()
         groups["gdp-eur"] = cols
-        rows.append(_header("📦 PIL Europa 🇪🇺", "#1565c0", "#e3f2fd", "gdp-eur"))
-        rows += _check_rows(cols, "#1565c0")
-        rows.append(html.Hr(style={"margin": "6px 0"}))
+        rows_eur.append(_header("📦 PIL Europa 🇪🇺", "#1565c0", "#e3f2fd", "gdp-eur"))
+        rows_eur += _check_rows(cols, "#1565c0")
 
     # ── Serie Monetarie EUR ──────────────────────────────────────────────────
     if pil_source in ("eur", "both") and mon_data:
@@ -5887,21 +5929,38 @@ def pil_populate_checklist(usa_gdp, eur_gdp, mon_data, mon_source, pil_source):
             cols = []
         if cols:
             groups["mon-eur"] = cols
-            rows.append(_header("💰 Monetarie EUR 🇪🇺", "#2e7d32", "#e8f5e9", "mon-eur"))
-            rows += _check_rows(cols, "#2e7d32")
+            rows_eur.append(_header("💰 Monetarie EUR 🇪🇺", "#2e7d32", "#e8f5e9", "mon-eur"))
+            rows_eur += _check_rows(cols, "#2e7d32")
 
-    if not rows:
+    # USA o Europa: una colonna; Confronto: USA nella prima, Europa nella seconda,
+    # ognuna con «Tutto» / «Niente» che toccano solo le sue serie
+    groups["usa"] = groups.get("gdp-usa", []) + groups.get("mon-usa", [])
+    groups["eur"] = groups.get("gdp-eur", []) + groups.get("mon-eur", [])
+    btn = {"font-size": "9px", "padding": "2px 7px", "cursor": "pointer"}
+    colonne = [
+        html.Div([html.Div(html.B(tit), className="mc-tassi-tit")] + righe + [
+            html.Div([
+                html.Button("✔ Tutto", id={"type": "pil-col-tutto", "index": chiave},
+                            n_clicks=0, style=btn),
+                html.Button("✘ Niente", id={"type": "pil-col-niente", "index": chiave},
+                            n_clicks=0, style=btn),
+            ], className="mc-tassi-btn"),
+        ], className="mc-tassi-col")
+        for chiave, tit, righe in (("usa", "🇺🇸 USA", rows_usa), ("eur", "🇪🇺 Europa", rows_eur))
+        if righe
+    ]
+    if not colonne:
         return "— carica i dati —", {}
 
-    return rows, groups
+    return html.Div(colonne, className="mc-tassi"), groups
 
 
 @app.callback(
     Output({"type": "pil-check", "index": ALL}, "value"),
     Input({"type": "pil-grp-all",  "index": ALL}, "n_clicks"),
     Input({"type": "pil-grp-none", "index": ALL}, "n_clicks"),
-    Input("pil-sel-all",  "n_clicks"),
-    Input("pil-sel-none", "n_clicks"),
+    Input({"type": "pil-col-tutto",  "index": ALL}, "n_clicks"),
+    Input({"type": "pil-col-niente", "index": ALL}, "n_clicks"),
     State({"type": "pil-grp-all",  "index": ALL}, "id"),
     State({"type": "pil-grp-none", "index": ALL}, "id"),
     State({"type": "pil-check",    "index": ALL}, "id"),
@@ -5912,26 +5971,19 @@ def pil_populate_checklist(usa_gdp, eur_gdp, mon_data, mon_source, pil_source):
 def pil_sel_desel(grp_all, grp_none, sel_all, sel_none,
                   grp_all_ids, grp_none_ids, check_ids, check_vals, groups):
     ctx = callback_context
-    if not ctx.triggered or not check_ids:
+    # i pulsanti nascono con la lista: il callback parte anche allora, senza clic
+    if (not ctx.triggered or not check_ids
+            or not any(t.get("value") for t in ctx.triggered)):
         raise PreventUpdate
 
     groups    = groups or {}
-    tid       = ctx.triggered_id  # Dash 3: stringa o dict
-
-    # Globale ✔ tutto
-    if tid == "pil-sel-all":
-        return [[i["index"]] for i in check_ids]
-
-    # Globale ✘ niente
-    if tid == "pil-sel-none":
-        return [[] for _ in check_ids]
-
-    # Bottone di gruppo (tid è un dict {"type": ..., "index": ...})
+    tid       = ctx.triggered_id  # dict {"type": ..., "index": ...}
     if not isinstance(tid, dict):
         raise PreventUpdate
 
+    # gruppo (gdp-usa, mon-eur, …) o colonna intera (usa / eur)
     key    = tid.get("index")
-    action = tid.get("type")   # "pil-grp-all" o "pil-grp-none"
+    action = "pil-grp-all" if tid.get("type") in ("pil-grp-all", "pil-col-tutto") else "pil-grp-none"
     group_cols = set(groups.get(key, []))
 
     result = []
