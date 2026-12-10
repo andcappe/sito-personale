@@ -1146,9 +1146,8 @@ def _blocco_percorso(p, prof, mercato, nomi):
     if v0 <= 0 and not ha_flussi:
         return html.Div([
             _titolo('Il patrimonio passo per passo',
-                    'Inserisci il patrimonio di oggi: qui comparirà il conto, una riga per '
-                    'ogni dato che aggiungi.', margine='0'),
-        ])
+                    'Inserisci il patrimonio di oggi: qui comparirà il grafico.', margine='0'),
+        ]), html.Div()
 
     mercato = mercato or {}
     nome_acc = (f"profilo {NOME_PROFILO.get(mercato.get('profilo'), '')}"
@@ -1318,14 +1317,17 @@ def _blocco_percorso(p, prof, mercato, nomi):
         style={'maxHeight': '420px', 'overflow': 'auto', 'border': '1px solid #e2e8f0',
                'borderRadius': '6px'})
 
-    return html.Div([
+    grafici = html.Div([
+        _titolo('Il patrimonio passo per passo', margine='0'),
+        dcc.Graph(figure=fig, config={'displayModeBar': False}, responsive=True,
+                  style={'height': '320px'}),
+    ])
+    return grafici, html.Div([
         _titolo('Il patrimonio passo per passo',
                 'Il conto fatto con la calcolatrice: rendimento medio di ogni fase, nessuna '
                 'oscillazione, euro correnti. Si allunga di una riga per ogni dato che inserisci.',
                 margine='0'),
         tabella,
-        dcc.Graph(figure=fig, config={'displayModeBar': False}, responsive=True,
-                  style={'height': '320px'}),
         html.Div('Il «Patrimonio a fine piano» del riepilogo qui sotto è un’altra misura: la '
                  'mediana di migliaia di scenari con le oscillazioni dei mercati, in euro di '
                  'oggi. Con le oscillazioni il valore centrale è più basso di quello medio.',
@@ -1969,7 +1971,7 @@ def _blocco_proiezione(p, dati):
             _riquadro([html.Div('• ' + a) for a in avvisi] or
                       [html.Div('Scegli un profilo oppure indica i ticker.')],
                       ROSSO, '#fdf3f2', '#f3ddda'),
-        ])
+        ]), html.Div()
 
     # La proiezione dura quanto il piano: se il piano deve reggere fino a 120
     # anni, il portafoglio va guardato per tutti quegli anni, non per trenta.
@@ -2026,8 +2028,12 @@ def _blocco_proiezione(p, dati):
                  else ''), ROSSO),
     ], style={'display': 'flex', 'gap': '10px', 'flexWrap': 'wrap', 'margin': '8px 0 4px'}))
 
-    pezzi.append(dcc.Graph(figure=_fig_cono(v0, t, q, nome),
-                           config={'displayModeBar': False}))
+    grafici = [_titolo(f'Proiezione del portafoglio — profilo {nome}')]
+    if avvisi:
+        grafici.append(_riquadro([html.Div('• ' + a) for a in avvisi], ROSSO,
+                                 '#fdf3f2', '#f3ddda'))
+    grafici.append(dcc.Graph(figure=_fig_cono(v0, t, q, nome),
+                             config={'displayModeBar': False}))
 
     # ── Le stesse cose, dette a parole ──────────────────────────────────────
     # Due VaR con lo stesso nome: quello del modello disegna il bordo basso del
@@ -2107,7 +2113,7 @@ def _blocco_proiezione(p, dati):
     pezzi.append(_tabella_cono(t, q, anni, infl))
     pezzi.append(_titolo('Composizione e misure dei singoli strumenti', margine='14px'))
     pezzi.append(_tabella_strumenti(dati))
-    return html.Div(pezzi, style={'marginTop': '6px'})
+    return html.Div(grafici, style={'marginTop': '6px'}), html.Div(pezzi, style={'marginTop': '6px'})
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -2482,19 +2488,15 @@ def _metodo():
                                  '(da inserire quando il cliente le comunicherà), TFR e fondi '
                                  'pensione integrativi, variazioni normative.'),
     ]
-    return _sezione('Metodologia e ipotesi', html.Div([html.Div([
+    return html.Div([html.Div([
             html.Span(t + ' — ', style={'fontWeight': '700', 'color': '#333'}),
             html.Span(d, style={'color': '#555'}),
         ], style={'fontSize': '11.5px', 'lineHeight': '1.6', 'marginBottom': '5px'})
-            for t, d in voci], style={'maxWidth': '760px'}), aperto=False)
+            for t, d in voci], style={'maxWidth': '760px'})
 
 
 def layout():
     risultati = _sezione('Indipendenza Finanziaria', [
-        html.Div('Quando e a quali condizioni il nucleo può smettere di lavorare, '
-                 'tenuto conto di fisco, previdenza, eredità da lasciare e degli scenari '
-                 'avversi. Ogni parametro ricalcola tutto.',
-                 style={'color': '#666', 'fontSize': '12px', 'marginBottom': '10px'}),
         html.Div([
             html.Label('Scenario:', style={'fontSize': '11px', 'fontWeight': '700',
                                            'color': BLU, 'marginRight': '8px'}),
@@ -2511,12 +2513,15 @@ def layout():
             _pannello_parametri(),
             html.Div(risultati, className='pl-colonna-ris'),
         ], className='pl-corpo'),
-        _metodo(),
     ])
 
 
 # CSS della pagina, messo nell'index_string di Clienti (fondipensione/app.py).
 CSS = """
+  .pl-dett { margin-top: 14px; border: 1px solid #e2e8f0; border-radius: 6px; background: #fff; }
+  .pl-dett-tit { cursor: pointer; padding: 10px 12px; font-size: 13px; font-weight: 700;
+                 color: #1a3a6b; }
+  .pl-dett-corpo { padding: 4px 12px 12px; }
   .pl-box { border: 1px solid #e2e8f0; border-radius: 6px; background: #f8fafc;
             padding: 8px 10px; margin: 0 0 10px; box-sizing: border-box; }
   .pl-box > .nb-espandi-btn { font-size: 13px; font-weight: 700; color: #1a3a6b; margin-bottom: 6px; }
@@ -2789,78 +2794,94 @@ def register_callbacks(app):
         # («regge? a che eta' si smette? quanto resta alla fine?»), subito sotto la
         # vita intera del capitale — accumulo e poi decumulo fino all'eta' del
         # piano — e solo dopo il portafoglio da solo e la relazione in prosa.
-        return html.Div([
-            _blocco_percorso(p, prof, mercato, nomi),
-            _titolo('Riepilogo del piano',
-                    'I numeri che rispondono alla domanda: regge o no.',
-                    margine='0'),
-            html.Div([
-                _card('Piani riusciti', f"{ris['prob']:.1f}%",
-                      f"soglia richiesta {soglia:.0f}%", VERDE if ok else ROSSO),
-                _card(titolo_fire, testo_fire, nota_fire,
-                      BLU if primo is not None else ROSSO),
-                _card('Patrimonio a fine piano', _eur(med),
-                      f"mediana a {p['orizzonte']:.0f} anni, in € di oggi · "
-                      f"5° percentile {_eur(p05)}"),
-                _card('Risparmio oggi', _eur(risparmio) + '/mese',
-                      'redditi netti meno spese' + quota_txt,
-                      BLU if risparmio >= 0 else ROSSO),
-                _card('Risparmio in pensione',
-                      (_eur(ris_pens[0]) + '/mese') if ris_pens else '—',
-                      (f"pensioni meno spese, fra {ris_pens[1]} anni · € di oggi"
-                       if ris_pens else 'oltre l’orizzonte del piano'),
-                      BLU if (ris_pens and ris_pens[0] >= 0) else ROSSO),
-            ], style={'display': 'flex', 'gap': '10px', 'flexWrap': 'wrap',
-                      'marginBottom': '14px'}),
+        perc_graf, perc_dett = _blocco_percorso(p, prof, mercato, nomi)
+        proi_graf, proi_dett = _blocco_proiezione(p, mercato)
+        sotto_ventaglio = ('Dal patrimonio di oggi fino ai ' f"{p['orizzonte']:.0f}" ' anni, con '
+                           'versamenti, spese, pensioni e imposte. In euro di oggi.'
+                           + (f" · Accumulo al {p['rendimento']:.2f}% per "
+                              f"{prof['anno_pens']} anni, poi decumulo al "
+                              f"{p['rendimento_pens']:.2f}%".replace('.', ',')
+                              if p['rendimento_pens'] != p['rendimento'] else '')
+                           + (' · ' + ' · '.join(prof['note']) if prof['note'] else ''))
+        nota = {'fontSize': '11.5px', 'color': '#555', 'lineHeight': '1.5', 'margin': '2px 0 10px'}
 
+        # In vista solo i grafici; ogni descrizione sta nella sezione chiusa sotto.
+        dettagli = html.Details([
+            html.Summary('📄 Descrizioni e dettagli', className='pl-dett-tit'),
+            html.Div([
+                html.Div('Quando e a quali condizioni il nucleo può smettere di lavorare, '
+                         'tenuto conto di fisco, previdenza, eredità da lasciare e degli scenari '
+                         'avversi. Ogni parametro ricalcola tutto.', style=nota),
+                _titolo('Riepilogo del piano',
+                        'I numeri che rispondono alla domanda: regge o no.', margine='0'),
+                html.Div([
+                    _card('Piani riusciti', f"{ris['prob']:.1f}%",
+                          f"soglia richiesta {soglia:.0f}%", VERDE if ok else ROSSO),
+                    _card(titolo_fire, testo_fire, nota_fire,
+                          BLU if primo is not None else ROSSO),
+                    _card('Patrimonio a fine piano', _eur(med),
+                          f"mediana a {p['orizzonte']:.0f} anni, in € di oggi · "
+                          f"5° percentile {_eur(p05)}"),
+                    _card('Risparmio oggi', _eur(risparmio) + '/mese',
+                          'redditi netti meno spese' + quota_txt,
+                          BLU if risparmio >= 0 else ROSSO),
+                    _card('Risparmio in pensione',
+                          (_eur(ris_pens[0]) + '/mese') if ris_pens else '—',
+                          (f"pensioni meno spese, fra {ris_pens[1]} anni · € di oggi"
+                           if ris_pens else 'oltre l’orizzonte del piano'),
+                          BLU if (ris_pens and ris_pens[0] >= 0) else ROSSO),
+                ], style={'display': 'flex', 'gap': '10px', 'flexWrap': 'wrap',
+                          'marginBottom': '14px'}),
+
+                *([] if all(p[f'pens_{k}'] for k in (['lui', 'lei'] if ha_lei else ['lui'])) else [html.Div([
+                    html.Span('⚠ ', style={'color': GIALLO, 'fontWeight': '700'}),
+                    html.Span('Pensione non inserita per '
+                              + ' e '.join(nomi[k] for k in (['lui', 'lei'] if ha_lei else ['lui'])
+                                           if not p[f'pens_{k}'])
+                              + ': il calcolo la conta zero. Va presa dalla stima '
+                              'dell’estratto conto INPS: è il parametro che sposta di più '
+                              'la data di uscita dal lavoro.',
+                              style={'color': '#7a5c00'}),
+                ], style={'fontSize': '11.5px', 'padding': '8px 12px', 'borderRadius': '8px',
+                          'background': '#fdf8ec', 'border': '1px solid #f0e2bd',
+                          'marginBottom': '12px', 'lineHeight': '1.5'})]),
+
+                perc_dett,
+                _titolo('Crescita e decumulo del capitale', margine='0'),
+                html.Div(sotto_ventaglio, style=nota),
+                proi_dett,
+                relazione(p, comp, nomi, scenario, ris, righe, marg, soglia, offsets, curve,
+                          mercato, ris_pens),
+                _titolo('Quando si può smettere di lavorare', margine='0'),
+                html.Div('Probabilità che il piano regga, al variare della data di uscita. '
+                         'Scenario base, parametri correnti.', style=nota),
+                _titolo('Tutti gli scenari a confronto'),
+                _tabella_scenari(righe, soglia),
+                html.Div(
+                    ('Scenari che non reggono la soglia: ' + ', '.join(deboli) +
+                     '. Sono questi a dire di quanta copertura assicurativa c’è bisogno.')
+                    if deboli else
+                    'Tutti gli scenari reggono la soglia richiesta.',
+                    style={'fontSize': '11px', 'marginTop': '8px', 'padding': '9px 12px',
+                           'borderRadius': '8px',
+                           'background': '#fdf3f2' if deboli else '#f1f8f4',
+                           'color': ROSSO if deboli else VERDE,
+                           'border': f"1px solid {'#f3ddda' if deboli else '#d9ece1'}"}),
+                _pannello_margini(p, marg, soglia, scenario, comp, nomi),
+                _titolo('Metodologia e ipotesi'),
+                _metodo(),
+            ], className='pl-dett-corpo'),
+        ], className='pl-dett')
+
+        return html.Div([
+            perc_graf,
             _titolo(f'Crescita e decumulo del capitale — '
-                    f"{etichetta_scenario(scenario, comp, nomi)}",
-                    f"Dal patrimonio di oggi fino ai {p['orizzonte']:.0f} anni, con "
-                    'versamenti, spese, pensioni e imposte. In euro di oggi.'
-                    + (f" · Accumulo al {p['rendimento']:.2f}% per "
-                       f"{prof['anno_pens']} anni, poi decumulo al "
-                       f"{p['rendimento_pens']:.2f}%".replace('.', ',')
-                       if p['rendimento_pens'] != p['rendimento'] else '')
-                    + (' · ' + ' · '.join(prof['note']) if prof['note'] else '')),
+                    f"{etichetta_scenario(scenario, comp, nomi)}"),
             dcc.Graph(figure=_fig_ventaglio(p, ris, nomi),
                       config={'displayModeBar': False}),
-
-            _blocco_proiezione(p, mercato),
-
-            *([] if all(p[f'pens_{k}'] for k in (['lui', 'lei'] if ha_lei else ['lui'])) else [html.Div([
-                html.Span('⚠ ', style={'color': GIALLO, 'fontWeight': '700'}),
-                html.Span('Pensione non inserita per '
-                          + ' e '.join(nomi[k] for k in (['lui', 'lei'] if ha_lei else ['lui'])
-                                       if not p[f'pens_{k}'])
-                          + ': il calcolo la conta zero. Va presa dalla stima '
-                          'dell’estratto conto INPS: è il parametro che sposta di più '
-                          'la data di uscita dal lavoro.',
-                          style={'color': '#7a5c00'}),
-            ], style={'fontSize': '11.5px', 'padding': '8px 12px', 'borderRadius': '8px',
-                      'background': '#fdf8ec', 'border': '1px solid #f0e2bd',
-                      'marginBottom': '12px', 'lineHeight': '1.5'})]),
-
-            relazione(p, comp, nomi, scenario, ris, righe, marg, soglia, offsets, curve,
-                      mercato, ris_pens),
-
-            _titolo('Quando si può smettere di lavorare',
-                    'Probabilità che il piano regga, al variare della data di uscita. '
-                    'Scenario base, parametri correnti.', margine='0'),
+            proi_graf,
+            _titolo('Quando si può smettere di lavorare', margine='0'),
             dcc.Graph(figure=_fig_uscita(p, offsets, curve, soglia, nomi),
                       config={'displayModeBar': False}),
-
-            _titolo('Tutti gli scenari a confronto'),
-            _tabella_scenari(righe, soglia),
-            html.Div(
-                ('Scenari che non reggono la soglia: ' + ', '.join(deboli) +
-                 '. Sono questi a dire di quanta copertura assicurativa c’è bisogno.')
-                if deboli else
-                'Tutti gli scenari reggono la soglia richiesta.',
-                style={'fontSize': '11px', 'marginTop': '8px', 'padding': '9px 12px',
-                       'borderRadius': '8px',
-                       'background': '#fdf3f2' if deboli else '#f1f8f4',
-                       'color': ROSSO if deboli else VERDE,
-                       'border': f"1px solid {'#f3ddda' if deboli else '#d9ece1'}"}),
-
-            _pannello_margini(p, marg, soglia, scenario, comp, nomi),
+            dettagli,
         ])
