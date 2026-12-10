@@ -133,15 +133,15 @@ CAMPI = [
     ('spesa_figlio', 'Spese di {figlio}',             0,  500, '€/anno', 'Redditi e spese',
      'Valgono fino all’età in cui {figlio} è autonomo (sezione Scenari avversi).', 'figlio'),
     ('pens_lui',     'Pensione di {lui}',            0,  500, '€/anno', 'Redditi e spese', '', ''),
-    ('spesa_pens_lui', 'Spese di {lui} in pensione', None, 500, '€/anno', 'Redditi e spese',
-     'Vuoto = uguali a quelle di quando lavora.', ''),
+    ('spesa_pens_lui', 'Spese di {lui} in pensione', 0, 500, '€/anno', 'Redditi e spese',
+     'Dalla pensione prendono il posto delle spese di quando lavora.', ''),
     ('pens_lei',     'Pensione di {lei}',            0,  500, '€/anno', 'Redditi e spese', '', 'lei'),
-    ('spesa_pens_lei', 'Spese di {lei} in pensione', None, 500, '€/anno', 'Redditi e spese',
-     'Vuoto = uguali a quelle di quando lavora.', 'lei'),
-    ('spesa_pens_comune', 'Spese comuni in pensione', None, 500, '€/anno', 'Redditi e spese',
+    ('spesa_pens_lei', 'Spese di {lei} in pensione', 0, 500, '€/anno', 'Redditi e spese',
+     'Dalla pensione prendono il posto delle spese di quando lavora.', 'lei'),
+    ('spesa_pens_comune', 'Spese comuni in pensione', 0, 500, '€/anno', 'Redditi e spese',
      'Le spese in pensione prendono il posto di quelle di quando si lavora dall’anno '
-     'della decorrenza (con due adulti, dalla pensione dell’ultimo). Vuoto = uguali a '
-     'quelle di quando si lavora. Le spese dei figli e degli altri a carico continuano a parte.', ''),
+     'della decorrenza (con due adulti, dalla pensione dell’ultimo): quelle di lavoro '
+     'vanno a 0 e restano solo queste. Le spese dei figli e degli altri a carico continuano a parte.', ''),
     ('eta_pens_lui', 'Decorrenza pensione {lui}',    67,   1, 'anni', 'Redditi e spese', '', ''),
     ('eta_pens_lei', 'Decorrenza pensione {lei}',    67,   1, 'anni', 'Redditi e spese', '', 'lei'),
 
@@ -562,9 +562,9 @@ def totali_persone(p, comp):
     spese = [('comuni', p['spesa']), (nomi['lui'], p['spesa_lui'])]
     if 'lei' in comp:
         spese.append((nomi['lei'], p['spesa_lei']))
-    # In pensione: ogni voce vuota resta uguale a quella di quando si lavora.
+    # In pensione le spese di lavoro escono e restano solo queste: vuoto = 0.
     def _o(v, d):
-        return d if v is None else v
+        return v or 0.0
     spese_pens = [('comuni', _o(p.get('spesa_pens_comune'), p['spesa'])),
                   (nomi['lui'], _o(p.get('spesa_pens_lui'), p['spesa_lui']))]
     if 'lei' in comp:
