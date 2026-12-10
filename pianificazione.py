@@ -126,23 +126,22 @@ CAMPI = [
     # la differenza e' il risparmio dell'anno.
     ('reddito_lui',  'Reddito netto da lavoro {lui}', 0, 500, '€/anno', 'Redditi e spese', '', ''),
     ('reddito_lei',  'Reddito netto da lavoro {lei}', 0, 500, '€/anno', 'Redditi e spese', '', 'lei'),
-    ('pens_lui',     'Pensione netta {lui}',          0,  500, '€/anno', 'Redditi e spese',
-     'Dalla stima dell’estratto conto INPS.', ''),
-    ('eta_pens_lui', 'Decorrenza pensione {lui}',    67,   1, 'anni', 'Redditi e spese', '', ''),
-    ('pens_lei',     'Pensione netta {lei}',          0,  500, '€/anno', 'Redditi e spese',
-     'Dalla stima dell’estratto conto INPS.', 'lei'),
-    ('eta_pens_lei', 'Decorrenza pensione {lei}',    67,   1, 'anni', 'Redditi e spese', '', 'lei'),
     ('spesa',        'Spese comuni del nucleo',       0,  500, '€/anno', 'Redditi e spese',
      'Casa, utenze, auto, spesa alimentare: ciò che non è di una persona sola.', ''),
     ('spesa_lui',    'Spese previste per {lui}',      0,  500, '€/anno', 'Redditi e spese', '', ''),
     ('spesa_lei',    'Spese previste per {lei}',      0,  500, '€/anno', 'Redditi e spese', '', 'lei'),
     ('spesa_figlio', 'Spese previste per {figlio}',   0,  500, '€/anno', 'Redditi e spese',
      'Valgono fino all’età in cui {figlio} è autonomo (sezione Scenari avversi).', 'figlio'),
-    ('spesa_ridotta','Spese in pensione', None, 500, '€/anno', 'Redditi e spese',
-     'Spese comuni e degli adulti dall’anno in cui ha smesso di lavorare l’ultimo di loro '
-     '(quelle dei figli e degli altri a carico continuano a parte). Lasciata vuota resta '
-     'uguale alla somma delle spese qui sopra: nessun taglio. Redditi (poi pensioni) meno '
-     'spese = risparmio dell’anno.', ''),
+    ('pens_lui',     'Pensione netta {lui}',          0,  500, '€/anno', 'Redditi e spese',
+     'Dalla stima dell’estratto conto INPS.', ''),
+    ('eta_pens_lui', 'Decorrenza pensione {lui}',    67,   1, 'anni', 'Redditi e spese', '', ''),
+    ('pens_lei',     'Pensione netta {lei}',          0,  500, '€/anno', 'Redditi e spese',
+     'Dalla stima dell’estratto conto INPS.', 'lei'),
+    ('eta_pens_lei', 'Decorrenza pensione {lei}',    67,   1, 'anni', 'Redditi e spese', '', 'lei'),
+    ('spesa_ridotta','Spese annue in pensione', None, 500, '€/anno', 'Redditi e spese',
+     'Si tolgono dalla pensione dall’anno in cui si smette di lavorare, al posto delle spese '
+     'di quando si lavora. Vuoto = uguali a quelle di quando si lavora. Le spese dei figli e '
+     'degli altri a carico continuano a parte.', ''),
 
     ('stop_lui',     '{lui} smette di lavorare a',     67,   1, 'anni', 'Uscita dal lavoro', '', ''),
     ('stop_lei',     '{lei} smette di lavorare a',     67,   1, 'anni', 'Uscita dal lavoro', '', 'lei'),
@@ -2422,6 +2421,11 @@ def _campo_dest_risparmio():
     ], style={'marginBottom': '9px'})
 
 
+# Intestazioni dentro «Redditi, pensioni e spese»: redditi con le spese di quando si
+# lavora, pensioni con le spese in pensione (CAMPI e' gia' in quest'ordine).
+_SOTTOTITOLI = {'reddito_lui': 'Mentre si lavora', 'pens_lui': 'In pensione'}
+
+
 def _pannello_parametri():
     """Colonna dei parametri: Nucleo Familiare, Famiglia, Patrimonio, Profilo di
     Rischio, poi un riquadro per ogni altro gruppo di CAMPI."""
@@ -2431,9 +2435,14 @@ def _pannello_parametri():
             sezioni.append(_sezione('Profilo di Rischio', _pannello_profilo(), aperto=False))
         campi = [c for c in CAMPI if c[5] == g]
         testa = [_campo_dest_risparmio()] if g == 'Risparmio' else []
+        righe = []
+        for c in campi:
+            if c[0] in _SOTTOTITOLI:
+                righe.append(html.Div(_SOTTOTITOLI[c[0]], className='pl-sottotit'))
+            righe.append(_campo(c[0], testo(c[1], NOMI_DEFAULT), c[2], c[3], c[4],
+                                testo(c[6], NOMI_DEFAULT)))
         sezioni.append(_sezione(_TITOLO_GRUPPO.get(g, g), html.Div(
-            testa + [_campo(c[0], testo(c[1], NOMI_DEFAULT), c[2], c[3], c[4],
-                            testo(c[6], NOMI_DEFAULT)) for c in campi],
+            testa + righe,
             className='pl-campi'), aperto=False))
     return html.Div(sezioni, className='pl-colonna-par')
 
@@ -2518,7 +2527,8 @@ def layout():
 
 # CSS della pagina, messo nell'index_string di Clienti (fondipensione/app.py).
 CSS = """
-  .pl-dett { margin-top: 14px; border: 1px solid #e2e8f0; border-radius: 6px; background: #fff; }
+  .pl-sottotit { font-size: 12px; font-weight: 700; color: #1a3a6b; margin: 4px 0 8px; padding-bottom: 3px; border-bottom: 1px solid #e2e8f0; }
+.pl-dett { margin-top: 14px; border: 1px solid #e2e8f0; border-radius: 6px; background: #fff; }
   .pl-dett-tit { cursor: pointer; padding: 10px 12px; font-size: 13px; font-weight: 700;
                  color: #1a3a6b; }
   .pl-dett-corpo { padding: 4px 12px 12px; }
