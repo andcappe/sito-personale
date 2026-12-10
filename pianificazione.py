@@ -164,14 +164,14 @@ CAMPI = [
      'alcun cambio di portafoglio.', ''),
     ('volatilita_pens', 'Volatilità in decumulo',   7.0, 0.5,  '%/anno', 'Mercato',
      'Il cambio di fase scatta nello stesso anno in cui parte la spesa ridotta.', ''),
-    ('inflazione',   'Inflazione',                  2.0, 0.25, '%/anno', 'Mercato', '', ''),
+    ('inflazione',   'Inflazione',                  0.0, 0.25, '%/anno', 'Mercato', '', ''),
 
     ('rend_liq',     'Rendimento del conto deposito', 2.0, 0.25, '%/anno lordo', 'Risparmio',
      'Vale solo se il risparmio va sul conto deposito: interessi tassati al 26%, senza '
      'rischio di mercato. Sotto l’inflazione perde comunque potere d’acquisto.', ''),
 
     ('tassa',        'Imposta su plusvalenze',     26.0, 0.5,  '%', 'Fisco', '', ''),
-    ('bollo',        'Imposta di bollo dossier',   0.20, 0.05, '%/anno', 'Fisco', '', ''),
+    ('bollo',        'Imposta di bollo dossier',   0.0, 0.05, '%/anno', 'Fisco', '', ''),
 
     ('eredita',      'Eredità da lasciare',           0, 5000, '€ di oggi', 'Obiettivi', '', ''),
     ('soglia',       'Il piano è valido se riesce nel', 97, 1, '% dei casi', 'Obiettivi',
@@ -2246,7 +2246,7 @@ def _pannello_profilo():
 
     return html.Div([
             dcc.RadioItems(
-                id='pl-profilo', value='dinamico',
+                id='pl-profilo', value='cauto',
                 options=[{'label': _etichetta_profilo(n, mix), 'value': k}
                          for k, n, mix in PROFILI],
                 labelStyle={'display': 'block', 'fontSize': '11.5px', 'color': '#333',
