@@ -962,11 +962,14 @@ def percorso(p, prof, con_flussi=True):
     S, SB = np.zeros(1), np.zeros(1)
     W_ = np.zeros(T + 1); S_ = np.zeros(T + 1)
     W_[0] = W[0]
+    ent, usc, riv, bol, scop = np.zeros(T), np.zeros(T), np.zeros(T), np.zeros(T), np.zeros(T)
     versato = prelevato = bollo_pag = tasse_prel = 0.0
     ko = None
     for t in range(T):
-        flusso = (float(prof['reddito'][t] - prof['spesa'][t]) * (1 + infl) ** (t + 1)
-                  if con_flussi else 0.0)
+        fi = (1 + infl) ** (t + 1)
+        if con_flussi:
+            ent[t], usc[t] = float(prof['reddito'][t]) * fi, float(prof['spesa'][t]) * fi
+        flusso = ent[t] - usc[t]
         if flusso >= 0:
             S, SB = S + flusso, SB + flusso
             versato += flusso
@@ -976,24 +979,31 @@ def percorso(p, prof, con_flussi=True):
             W, B, manca = _preleva(W, B, manca, tau)
             preso = prima - float(W[0] + S[0])
             prelevato += -flusso - float(manca[0])
+            scop[t] = float(manca[0])
             tasse_prel += max(0.0, preso - (-flusso - float(manca[0])))
             if manca[0] > 1e-6 and ko is None:
                 ko = t
+        dopo_flussi = float(W[0] + S[0])
         W = W * (1 + mu[t])
-        bollo_pag += float(W[0]) * bollo
+        b_t = float(W[0]) * bollo
         W = W * (1 - bollo)
         S = S * (1 + r_s)
         if dest in _RISP_RIPIEGO:
-            bollo_pag += float(S[0]) * bollo
+            b_t += float(S[0]) * bollo
             S = S * (1 - bollo)
         else:
             SB = S
+        bollo_pag += b_t
+        bol[t] = b_t
+        riv[t] = float(W[0] + S[0]) + b_t - dopo_flussi
         W_[t + 1], S_[t + 1] = W[0], S[0]
     plus = max(0.0, float(W[0] - B[0])) + max(0.0, float(S[0] - SB[0]))
     return {'T': T, 'k': k, 'mu': mu, 'r_s': r_s, 'W': W_, 'S': S_,
             'finale': float(W[0] + S[0]), 'plus': plus, 'tasse_fine': tau * plus,
             'versato': versato, 'prelevato': prelevato, 'tasse_prel': tasse_prel,
-            'bollo': bollo_pag, 'ko': ko, 'deflat': (1 + infl) ** T}
+            'bollo': bollo_pag, 'ko': ko, 'deflat': (1 + infl) ** T,
+            'entrate': ent, 'uscite': usc, 'rivalutazione': riv, 'bollo_anno': bol,
+            'scoperto': scop}
 
 
 def scansione_uscita(p, comp, n=800, passo=1):
@@ -1260,6 +1270,52 @@ def _blocco_percorso(p, prof, mercato, nomi):
         hovermode='x unified')
     fig.update_layout(margin={'t': 50})
 
+    # Proiezione anno per anno: dal capitale di inizio anno, più entrate, meno
+    # spese, più rivalutazione, meno bollo e imposte sui titoli venduti.
+    cap = tutto['W'] + tutto['S']
+    imposte = (cap[:-1] + tutto['entrate'] - tutto['uscite'] + tutto['rivalutazione']
+               - tutto['bollo_anno'] - cap[1:] - tutto['scoperto'])
+    imposte[np.abs(imposte) < 0.5] = 0.0
+    colonne = [('Età', None), ('Capitale a inizio anno', None),
+               ('Redditi e pensioni', tutto['entrate']), ('Spese', tutto['uscite']),
+               ('Rivalutazione', tutto['rivalutazione']), ('Bollo', tutto['bollo_anno']),
+               ('Imposte sulle vendite', imposte), ('Spese non coperte', tutto['scoperto']),
+               ('Capitale a fine anno', None)]
+    # Le colonne sempre a zero non si mostrano: compaiono quando inserisci il dato.
+    colonne = [(n, v) for n, v in colonne if v is None or np.any(np.abs(v) >= 0.5)]
+    th = {'padding': '5px 8px', 'fontSize': '11px', 'fontWeight': '700', 'textAlign': 'right',
+          'background': '#f1f5fb', 'position': 'sticky', 'top': 0, 'whiteSpace': 'nowrap'}
+    td = {'padding': '4px 8px', 'fontSize': '11.5px', 'textAlign': 'right',
+          'borderBottom': '1px solid #f0f3f8', 'whiteSpace': 'nowrap'}
+    segno = {'Spese': ('− ', ROSSO), 'Bollo': ('− ', ROSSO), 'Imposte sulle vendite': ('− ', ROSSO),
+             'Spese non coperte': ('', ROSSO),
+             'Redditi e pensioni': ('+ ', VERDE), 'Rivalutazione': ('', None)}
+    righe_anno = []
+    for t in range(T):
+        celle = []
+        for n, v in colonne:
+            if n == 'Età':
+                celle.append(html.Td(f'{eta0 + t:.0f}', style={**td, 'textAlign': 'left'}))
+            elif n == 'Capitale a inizio anno':
+                celle.append(html.Td(_eur(cap[t]), style=td))
+            elif n == 'Capitale a fine anno':
+                celle.append(html.Td(_eur(cap[t + 1]), style={**td, 'fontWeight': '700', 'color': BLU}))
+            else:
+                x = float(v[t])
+                pre, c = segno[n]
+                if n == 'Rivalutazione':
+                    pre, c = ('+ ', VERDE) if x >= 0 else ('− ', ROSSO)
+                celle.append(html.Td((pre + _eur(abs(x))) if abs(x) >= 0.5 else '–',
+                                     style={**td, 'color': c or '#222'}))
+        righe_anno.append(html.Tr(celle))
+    proiezione = html.Div(html.Table([
+        html.Thead(html.Tr([html.Th(n, style={**th, 'textAlign': 'left' if n == 'Età' else 'right'})
+                            for n, _ in colonne])),
+        html.Tbody(righe_anno)],
+        style={'width': '100%', 'borderCollapse': 'collapse', 'fontFamily': 'Inter, sans-serif'}),
+        style={'maxHeight': '420px', 'overflow': 'auto', 'border': '1px solid #e2e8f0',
+               'borderRadius': '6px'})
+
     return html.Div([
         _titolo('Il patrimonio passo per passo',
                 'Il conto fatto con la calcolatrice: rendimento medio di ogni fase, nessuna '
@@ -1271,7 +1327,11 @@ def _blocco_percorso(p, prof, mercato, nomi):
         html.Div('Il «Patrimonio a fine piano» del riepilogo qui sotto è un’altra misura: la '
                  'mediana di migliaia di scenari con le oscillazioni dei mercati, in euro di '
                  'oggi. Con le oscillazioni il valore centrale è più basso di quello medio.',
-                 style={'fontSize': '11px', 'color': '#666', 'margin': '4px 0 18px'}),
+                 style={'fontSize': '11px', 'color': '#666', 'margin': '4px 0 12px'}),
+        html.Div('Proiezione anno per anno', style={'fontSize': '13px', 'fontWeight': '700',
+                                                    'color': BLU, 'margin': '0 0 6px'}),
+        proiezione,
+        html.Div(style={'height': '18px'}),
     ])
 
 
@@ -2342,7 +2402,7 @@ def _campo_dest_risparmio():
     return html.Div([
         html.Label('Dove va il risparmio', style={'fontSize': '11px', 'color': '#333',
                                                    'display': 'block', 'marginBottom': '2px'}),
-        dcc.Dropdown(id='pl-dest_risp', value='fermo', clearable=False, searchable=False,
+        dcc.Dropdown(id='pl-dest_risp', value='cauto', clearable=False, searchable=False,
                      options=[{'label': n, 'value': k} for k, n in DEST_RISPARMIO],
                      style={'fontSize': '12px', 'maxWidth': '260px'}),
         html.Div('Il risparmio è ciò che avanza ogni anno dai redditi, poi dalle pensioni, '
