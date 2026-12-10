@@ -133,17 +133,17 @@ CAMPI = [
     ('spesa_figlio', 'Spese di {figlio}',             0,  500, '€/anno', 'Redditi e spese',
      'Valgono fino all’età in cui {figlio} è autonomo (sezione Scenari avversi).', 'figlio'),
     ('pens_lui',     'Pensione di {lui}',            0,  500, '€/anno', 'Redditi e spese', '', ''),
-    ('eta_pens_lui', 'Decorrenza pensione {lui}',    67,   1, 'anni', 'Redditi e spese', '', ''),
     ('spesa_pens_lui', 'Spese di {lui} in pensione', None, 500, '€/anno', 'Redditi e spese',
      'Vuoto = uguali a quelle di quando lavora.', ''),
     ('pens_lei',     'Pensione di {lei}',            0,  500, '€/anno', 'Redditi e spese', '', 'lei'),
-    ('eta_pens_lei', 'Decorrenza pensione {lei}',    67,   1, 'anni', 'Redditi e spese', '', 'lei'),
     ('spesa_pens_lei', 'Spese di {lei} in pensione', None, 500, '€/anno', 'Redditi e spese',
      'Vuoto = uguali a quelle di quando lavora.', 'lei'),
     ('spesa_pens_comune', 'Spese comuni in pensione', None, 500, '€/anno', 'Redditi e spese',
      'Le spese in pensione prendono il posto di quelle di quando si lavora dall’anno '
      'della decorrenza (con due adulti, dalla pensione dell’ultimo). Vuoto = uguali a '
      'quelle di quando si lavora. Le spese dei figli e degli altri a carico continuano a parte.', ''),
+    ('eta_pens_lui', 'Decorrenza pensione {lui}',    67,   1, 'anni', 'Redditi e spese', '', ''),
+    ('eta_pens_lei', 'Decorrenza pensione {lei}',    67,   1, 'anni', 'Redditi e spese', '', 'lei'),
 
     ('stop_lui',     '{lui} smette di lavorare a',     67,   1, 'anni', 'Uscita dal lavoro', '', ''),
     ('stop_lei',     '{lei} smette di lavorare a',     67,   1, 'anni', 'Uscita dal lavoro', '', 'lei'),
