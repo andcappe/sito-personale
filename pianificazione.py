@@ -111,16 +111,28 @@ CAMPI = [
     ('orizzonte',    'Il piano deve reggere fino a', 120, 1, 'anni', 'Famiglia',
      'Ipotesi del cliente: il patrimonio deve sopravvivere a tutti gli adulti del nucleo.', ''),
 
-    ('patrimonio',   'Patrimonio finanziario',   538000, 1000, '€', 'Patrimonio', '', ''),
-    ('carico',       'Costo di carico',          352000, 1000, '€', 'Patrimonio',
+    # Patrimonio e spese per persona: il motore lavora sui totali, che _calcola
+    # ricava da questi campi (totali_persone) sommando solo le persone presenti.
+    ('patrimonio',   'Patrimonio finanziario {lui}', 538000, 1000, '€', 'Patrimonio', '', ''),
+    ('carico',       'Costo di carico {lui}',     352000, 1000, '€', 'Patrimonio',
      'Serve a calcolare l’imposta del 26% sui disinvestimenti futuri.', ''),
+    ('patr_lei',     'Patrimonio finanziario {lei}',  0, 1000, '€', 'Patrimonio', '', 'lei'),
+    ('carico_lei',   'Costo di carico {lei}',         0, 1000, '€', 'Patrimonio', '', 'lei'),
+    ('patr_figlio',  'Patrimonio finanziario {figlio}', 0, 1000, '€', 'Patrimonio', '', 'figlio'),
+    ('carico_figlio','Costo di carico {figlio}',      0, 1000, '€', 'Patrimonio', '', 'figlio'),
 
     ('reddito_lui',  'Reddito netto {lui}',           0,  500, '€/anno', 'Redditi e spese', '', ''),
     ('reddito_lei',  'Reddito netto {lei}',           0,  500, '€/anno', 'Redditi e spese', '', 'lei'),
-    ('spesa',        'Spesa del nucleo',              0,  500, '€/anno', 'Redditi e spese', '', ''),
+    ('spesa',        'Spese comuni del nucleo',       0,  500, '€/anno', 'Redditi e spese',
+     'Casa, utenze, auto, spesa alimentare: ciò che non è di una persona sola.', ''),
+    ('spesa_lui',    'Spese previste per {lui}',      0,  500, '€/anno', 'Redditi e spese', '', ''),
+    ('spesa_lei',    'Spese previste per {lei}',      0,  500, '€/anno', 'Redditi e spese', '', 'lei'),
+    ('spesa_figlio', 'Spese previste per {figlio}',   0,  500, '€/anno', 'Redditi e spese',
+     'Valgono fino all’età in cui {figlio} è autonomo (sezione Scenari avversi).', 'figlio'),
     ('spesa_ridotta','Spesa dopo l’uscita dal lavoro', 0, 500, '€/anno', 'Redditi e spese',
-     'Si applica dall’anno in cui ha smesso di lavorare l’ultimo degli adulti. '
-     'Metterla pari alla spesa del nucleo per non ipotizzare alcun taglio.', ''),
+     'Spese comuni e degli adulti dall’anno in cui ha smesso di lavorare l’ultimo di loro '
+     '(quelle dei figli e degli altri a carico continuano a parte). Metterla pari alla '
+     'somma di queste spese per non ipotizzare alcun taglio.', ''),
 
     ('stop_lui',     '{lui} smette di lavorare a',     67,   1, 'anni', 'Uscita dal lavoro', '', ''),
     ('stop_lei',     '{lei} smette di lavorare a',     67,   1, 'anni', 'Uscita dal lavoro', '', 'lei'),
@@ -504,7 +516,45 @@ def saldo_conviventi(p):
     implicito. Chi ha già superato l'età «fino» non conta."""
     return (sum(c['contr'] - c['spesa'] for c in p.get('_conviventi', [])
                 if c['eta'] < c['fino'])
-            - sum(f['spesa'] for f in p.get('_figli', []) if f['eta'] < f['auto']))
+            - sum(f['spesa'] for f in p.get('_figli', []) if f['eta'] < f['auto'])
+            - (p.get('spesa_figlio', 0) if p.get('eta_figlio', 0) < p.get('eta_indip_figlio', 0)
+               else 0))
+
+
+def _dettaglio_persone(righe, col, comuni=None):
+    """« (Lui 300.000 €, Lei 100.000 €)» per la relazione; vuoto se c'e' una voce sola
+    o le altre sono a zero."""
+    voci = [(n, r[col]) for r in (righe or []) for n in [r[0]] if r[col]]
+    if len(voci) < 2:
+        return ''
+    return ' (' + ', '.join((comuni if n == 'comuni' and comuni else n) + ' ' + _eur(v)
+                            for n, v in voci) + ')'
+
+
+def totali_persone(p, comp):
+    """Patrimonio, costo di carico e spese degli adulti come totali del nucleo, dai
+    campi per persona (solo chi è presente). Il dettaglio resta in p['_dett'] per la
+    relazione. La spesa del primo figlio resta a parte (finisce all'autonomia)."""
+    nomi = p['_nomi']
+    persone = [(nomi['lui'], p['patrimonio'], p['carico'])]
+    if 'lei' in comp:
+        persone.append((nomi['lei'], p['patr_lei'], p['carico_lei']))
+    if 'figlio' in comp:
+        persone.append((nomi['figlio'], p['patr_figlio'], p['carico_figlio']))
+        persone += [(f['nome'], f['patr'], f['carico']) for f in p.get('_figli', [])]
+    else:
+        p['spesa_figlio'] = 0.0
+    # Altri a carico: il loro patrimonio entra nel patrimonio comune.
+    persone += [(c['nome'], c['patr'], c['carico']) for c in p.get('_conviventi', [])]
+    spese = [('comuni', p['spesa']), (nomi['lui'], p['spesa_lui'])]
+    if 'lei' in comp:
+        spese.append((nomi['lei'], p['spesa_lei']))
+    p['_dett'] = {'patrimonio': persone, 'spese': spese}
+    p['spesa_comune'] = p['spesa']
+    p['patrimonio'] = float(sum(x[1] for x in persone))
+    p['carico'] = float(sum(x[2] for x in persone))
+    p['spesa'] = float(sum(x[1] for x in spese))
+    return p
 
 
 def testo(modello, nomi):
@@ -643,9 +693,9 @@ def profilo(p, scenario, comp):
     if tutti_morti:
         reddito = np.where(anni >= ev, 0.0, reddito)
         if ha_figlio:
-            spesa = np.where(anni >= ev, p['spesa'] * p['fatt_figlio'] / 100, spesa)
+            spesa = np.where(anni >= ev, p.get('spesa_comune', p['spesa']) * p['fatt_figlio'] / 100, spesa)
             note.append(f"Dopo l’evento resta la sola spesa di {p['_nomi']['figlio']} "
-                        f"({p['fatt_figlio']:.0f}% della spesa del nucleo) fino ai "
+                        f"({p['fatt_figlio']:.0f}% delle spese comuni, più le sue) fino ai "
                         f"{p['eta_indip_figlio']:.0f} anni; lì si misura quanto resta.")
         else:
             spesa = np.where(anni >= ev, 0.0, spesa)
@@ -667,7 +717,7 @@ def profilo(p, scenario, comp):
         if ha_lei:
             orfano = orfano & (eta_lei >= p['eta_decesso'])
         reddito = np.where(orfano, 0.0, reddito)
-        spesa   = np.where(orfano, p['spesa'] * p['fatt_figlio'] / 100
+        spesa   = np.where(orfano, p.get('spesa_comune', p['spesa']) * p['fatt_figlio'] / 100
                            + p['costo_disab_figlio'], spesa)
         note.append(f"Dai {p['eta_decesso']:.0f} anni degli adulti il capitale sostiene "
                     f"{p['_nomi']['figlio']} da solo, fino ai suoi "
@@ -689,6 +739,14 @@ def profilo(p, scenario, comp):
     # adulti mancano (il capitale li mantiene).
     for f in p.get('_figli', []):
         spesa = spesa + np.where((f['eta'] + anni) < f['auto'], f['spesa'], 0.0)
+    # Spese previste per il primo figlio: fino all'autonomia; se e' disabile
+    # (scenario invalidita_figlio) non diventa autonomo e restano per sempre.
+    if ha_figlio and p.get('spesa_figlio'):
+        if scenario == 'invalidita_figlio':
+            spesa = spesa + p['spesa_figlio']
+        else:
+            spesa = spesa + np.where((p['eta_figlio'] + anni) < p['eta_indip_figlio'],
+                                     p['spesa_figlio'], 0.0)
     if p.get('_figli') and tutti_morti:
         note.append('Dopo l’evento il capitale mantiene anche ' + ', '.join(
             f"{f['nome']} (fino ai {f['auto']:.0f} anni)" for f in p['_figli']) + '.')
@@ -1157,6 +1215,7 @@ def relazione(p, comp, nomi, scenario, ris, righe, marg, soglia, offsets, curve,
     # ── 2. Da dove si parte ─────────────────────────────────────────────────
     sezioni.append(('La situazione di partenza', [
         _par('Il patrimonio finanziario è di ', (_eur(p['patrimonio']), True),
+             _dettaglio_persone(p.get('_dett', {}).get('patrimonio'), 1),
              ', a fronte di un costo di carico di ', (_eur(p['carico']), True),
              f": la plusvalenza latente è di {_eur(plus)}, che al netto dell’imposta "
              f"del {p['tassa']:.0f}% vale {_eur(plus_netta)}. È il motivo per cui i "
@@ -1164,6 +1223,10 @@ def relazione(p, comp, nomi, scenario, ris, righe, marg, soglia, offsets, curve,
              'ogni prelievo è calcolato al lordo dell’imposta.'),
         _par(f"I redditi netti ammontano a {_eur(redditi)} l’anno e la spesa del nucleo a "
              f"{_eur(p['spesa'])}"
+             + _dettaglio_persone(p.get('_dett', {}).get('spese'), 1, 'spese comuni')
+             + (f"; per {p['_nomi']['figlio']} sono previsti {_eur(p['spesa_figlio'])} l’anno "
+                f"fino ai {p['eta_indip_figlio']:.0f} anni"
+                if 'figlio' in comp and p.get('spesa_figlio') else '')
              + (f" (i figli oltre al primo aggiungono {_eur(sum(f['spesa'] for f in p.get('_figli', [])))} di spesa)"
                 if p.get('_figli') else '')
              + (f" (le altre persone a carico aggiungono {_eur(sum(c['contr'] for c in p.get('_conviventi', [])))} "
@@ -1666,7 +1729,9 @@ MAX_CONVIVENTI = 4
 #   (chiave, etichetta, default, passo, suffisso)
 CAMPI_CONVIVENTE = [
     ('eta',   'Età',                       0,     1,   'anni'),
-    ('spesa', 'Spesa in più per il nucleo', 0,     500, '€/anno'),
+    ('patr',  'Patrimonio finanziario',     0,     1000, '€'),
+    ('carico','Costo di carico',            0,     1000, '€'),
+    ('spesa', 'Spese previste',             0,     500, '€/anno'),
     ('contr', 'Contributo al nucleo',       0,     500, '€/anno'),
     ('fino',  'Conta fino ai suoi',         25,    1,   'anni'),
 ]
@@ -1676,7 +1741,9 @@ CAMPI_CONVIVENTE = [
 MAX_FIGLI = 4
 CAMPI_FIGLIO_EXTRA = [
     ('eta',   'Età',                        0,    1,   'anni'),
-    ('spesa', 'Spesa in più per il nucleo', 6000, 500, '€/anno'),
+    ('patr',  'Patrimonio finanziario',     0,    1000, '€'),
+    ('carico','Costo di carico',            0,    1000, '€'),
+    ('spesa', 'Spese previste',             6000, 500, '€/anno'),
     ('auto',  'Autonomo a',                 25,   1,   'anni'),
 ]
 
@@ -1751,10 +1818,10 @@ def _pannello_nucleo():
         html.Div([
             html.Div(_quanti('pl-conv-quanti', 1, MAX_CONVIVENTI), style={'marginLeft': '-20px'}),
             *[_riga_convivente(i) for i in range(1, MAX_CONVIVENTI + 1)],
-            html.Div('Genitori, parenti o altre persone a carico del nucleo. La spesa in più '
-                     'si aggiunge a quella del nucleo, il contributo (reddito o pensione che '
-                     'portano) si somma ai redditi; entrambi valgono fino all’età indicata '
-                     'e finché c’è almeno uno degli adulti.',
+            html.Div('Genitori, parenti o altre persone a carico del nucleo. Il loro patrimonio '
+                     'si somma a quello comune; le spese previste si aggiungono a quelle del '
+                     'nucleo e il contributo (reddito o pensione che portano) ai redditi, '
+                     'entrambi fino all’età indicata e finché c’è almeno uno degli adulti.',
                      style={'fontSize': '10px', 'color': '#999', 'lineHeight': '1.45'}),
         ], id='pl-box-altri', style={'display': 'none', 'margin': '2px 0 8px 20px'}),
         html.Div('Togliendo una spunta spariscono i campi e gli scenari che riguardano '
@@ -2223,6 +2290,7 @@ def register_callbacks(app):
         p['_conviventi'] = (conviventi_da(grezzi_conv, quanti) if 'altri' in comp else [])
         p['_figli'] = (righe_da(grezzi_fig, (quanti_fig or 1) - 1, CAMPI_FIGLIO_EXTRA, 'Figlio', 2)
                        if 'figlio' in comp else [])
+        totali_persone(p, comp)
         soglia = p['soglia']
 
         scen = scenari_applicabili(comp, nomi)
