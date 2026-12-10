@@ -113,8 +113,8 @@ CAMPI = [
 
     # Patrimonio e spese per persona: il motore lavora sui totali, che _calcola
     # ricava da questi campi (totali_persone) sommando solo le persone presenti.
-    ('patrimonio',   'Patrimonio finanziario {lui}', 538000, 1000, '€', 'Patrimonio', '', ''),
-    ('carico',       'Costo di carico {lui}',     352000, 1000, '€', 'Patrimonio',
+    ('patrimonio',   'Patrimonio finanziario {lui}', 0, 1000, '€', 'Patrimonio', '', ''),
+    ('carico',       'Costo di carico {lui}',          0, 1000, '€', 'Patrimonio',
      'Serve a calcolare l’imposta del 26% sui disinvestimenti futuri.', ''),
     ('patr_lei',     'Patrimonio finanziario {lei}',  0, 1000, '€', 'Patrimonio', '', 'lei'),
     ('carico_lei',   'Costo di carico {lei}',         0, 1000, '€', 'Patrimonio', '', 'lei'),
@@ -142,10 +142,10 @@ CAMPI = [
     ('pt_eta_lei',   '{lei} passa a orario ridotto a', 67,   1, 'anni', 'Uscita dal lavoro', '', 'lei'),
     ('pt_rid_lei',   'Riduzione orario {lei}',          0,   5, '%',    'Uscita dal lavoro', '', 'lei'),
 
-    ('pens_lui',     'Pensione netta {lui}',      22000,  500, '€/anno', 'Previdenza',
-     'DA SOSTITUIRE con la stima dell’estratto conto INPS: è un segnaposto.', ''),
-    ('pens_lei',     'Pensione netta {lei}',      18000,  500, '€/anno', 'Previdenza',
-     'DA SOSTITUIRE con la stima dell’estratto conto INPS: è un segnaposto.', 'lei'),
+    ('pens_lui',     'Pensione netta {lui}',          0,  500, '€/anno', 'Previdenza',
+     'Dalla stima dell’estratto conto INPS.', ''),
+    ('pens_lei',     'Pensione netta {lei}',          0,  500, '€/anno', 'Previdenza',
+     'Dalla stima dell’estratto conto INPS.', 'lei'),
     ('eta_pens_lui', 'Decorrenza pensione {lui}',    67,   1, 'anni', 'Previdenza', '', ''),
     ('eta_pens_lei', 'Decorrenza pensione {lei}',    67,   1, 'anni', 'Previdenza', '', 'lei'),
     ('reversibilita','Aliquota di reversibilità',    60,   5, '%',    'Previdenza',
@@ -178,7 +178,7 @@ CAMPI = [
     ('tassa',        'Imposta su plusvalenze',     26.0, 0.5,  '%', 'Fisco', '', ''),
     ('bollo',        'Imposta di bollo dossier',   0.20, 0.05, '%/anno', 'Fisco', '', ''),
 
-    ('eredita',      'Eredità da lasciare',      100000, 5000, '€ di oggi', 'Obiettivi', '', ''),
+    ('eredita',      'Eredità da lasciare',           0, 5000, '€ di oggi', 'Obiettivi', '', ''),
     ('soglia',       'Il piano è valido se riesce nel', 97, 1, '% dei casi', 'Obiettivi',
      'Il cliente ha indicato una tolleranza al fallimento del 3%.', ''),
     ('simulazioni',  'Numero di simulazioni',      3000, 500, '',  'Obiettivi', '', ''),
@@ -1618,13 +1618,18 @@ def _blocco_proiezione(p, dati):
     # scrive un orizzonte assurdo.
     anni = int(max(1, min(120, p['orizzonte'] - p['eta_lui'])))
     v0   = float(p['patrimonio'])
+    esempio = v0 <= 0          # patrimonio non ancora inserito: si mostra su 100.000 €
+    if esempio:
+        v0 = 100000.0
     infl = p['inflazione'] / 100
     mu, sd = dati['mu'], dati['sd']
     t, q = cono(v0, mu, sd, anni)
 
-    sotto = (f"Dal patrimonio di oggi ({_eur(v0)}), solo per effetto del mercato: "
+    sotto = ((f"Esempio su {_eur(v0)} (il patrimonio non è ancora inserito), solo per "
+              "effetto del mercato: " if esempio else
+              f"Dal patrimonio di oggi ({_eur(v0)}), solo per effetto del mercato: ") + (
              f"nessun versamento e nessun prelievo. Misure su {dati['giorni']} giorni "
-             f"di borsa, da {dati['da']} al {dati['a']}.")
+             f"di borsa, da {dati['da']} al {dati['a']}."))
     if dati.get('standard_modificato'):
         sotto += ' Gli strumenti del profilo sono stati sostituiti a mano.'
     pezzi = [_titolo(f'Proiezione del portafoglio — profilo {nome}', sotto)]
@@ -2439,18 +2444,18 @@ def register_callbacks(app):
 
             _blocco_proiezione(p, mercato),
 
-            html.Div([
+            *([] if all(p[f'pens_{k}'] for k in (['lui', 'lei'] if ha_lei else ['lui'])) else [html.Div([
                 html.Span('⚠ ', style={'color': GIALLO, 'fontWeight': '700'}),
-                html.Span('Le pensioni impostate ('
-                          + ', '.join(f"{_eur(p[f'pens_{k}'])} {nomi[k]}"
-                                      for k in (['lui', 'lei'] if ha_lei else ['lui']))
-                          + ', al netto) sono segnaposto: vanno sostituite con la stima '
-                          'dell’estratto conto INPS. Sono il parametro che sposta di '
-                          'più la data di uscita dal lavoro.',
+                html.Span('Pensione non inserita per '
+                          + ' e '.join(nomi[k] for k in (['lui', 'lei'] if ha_lei else ['lui'])
+                                       if not p[f'pens_{k}'])
+                          + ': il calcolo la conta zero. Va presa dalla stima '
+                          'dell’estratto conto INPS: è il parametro che sposta di più '
+                          'la data di uscita dal lavoro.',
                           style={'color': '#7a5c00'}),
             ], style={'fontSize': '11.5px', 'padding': '8px 12px', 'borderRadius': '8px',
                       'background': '#fdf8ec', 'border': '1px solid #f0e2bd',
-                      'marginBottom': '12px', 'lineHeight': '1.5'}),
+                      'marginBottom': '12px', 'lineHeight': '1.5'})]),
 
             relazione(p, comp, nomi, scenario, ris, righe, marg, soglia, offsets, curve,
                       mercato, ris_pens),
