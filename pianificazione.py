@@ -477,6 +477,30 @@ def nomi_da(n_lui, n_lei, n_figlio):
             for k, v in grezzi.items()}
 
 
+def conviventi_da(grezzi, quanti):
+    """Gli altri conviventi dai campi della pagina: lista di dict nome/eta/spesa/
+    contr/fino. Un campo numerico vuoto vale 0 (o 25 per «fino»)."""
+    per = 1 + len(CAMPI_CONVIVENTE)
+    out = []
+    for i in range(int(quanti or 1)):
+        r = grezzi[i * per:(i + 1) * per]
+        if len(r) < per:
+            break
+        c = {'nome': (str(r[0]).strip() if r[0] and str(r[0]).strip()
+                      else f'Convivente {i + 1}')}
+        for (k, _, dflt, _, _), v in zip(CAMPI_CONVIVENTE, r[1:]):
+            c[k] = float(dflt if v is None else v)
+        out.append(c)
+    return out
+
+
+def saldo_conviventi(p):
+    """Contributi meno spese degli altri conviventi oggi (€/anno), per il risparmio
+    implicito. Chi ha già superato l'età «fino» non conta."""
+    return sum(c['contr'] - c['spesa'] for c in p.get('_conviventi', [])
+               if c['eta'] < c['fino'])
+
+
 def testo(modello, nomi):
     """Sostituisce {lui} {lei} {figlio} in un'etichetta."""
     return modello.format(**nomi) if modello else modello
@@ -641,6 +665,19 @@ def profilo(p, scenario, comp):
         note.append(f"Dai {p['eta_decesso']:.0f} anni degli adulti il capitale sostiene "
                     f"{p['_nomi']['figlio']} da solo, fino ai suoi "
                     f"{p['orizzonte_figlio']:.0f}.")
+
+    # ── Altri conviventi ────────────────────────────────────────────────────
+    # Spesa in più e contributo valgono fino all'eta' «fino» di ciascuno e finche'
+    # c'e' almeno uno degli adulti: dopo, il capitale sostiene solo il figlio.
+    vivi = np.ones(T, dtype=bool)
+    if tutti_morti:
+        vivi = anni < ev
+    if scenario == 'invalidita_figlio':
+        vivi = ~orfano
+    for c in p.get('_conviventi', []):
+        conta = vivi & ((c['eta'] + anni) < c['fino'])
+        spesa = spesa + np.where(conta, c['spesa'], 0.0)
+        reddito = reddito + np.where(conta, c['contr'], 0.0)
 
     # L'anno in cui il portafoglio passa alla fase di decumulo e' lo stesso in cui
     # parte la spesa ridotta: una data sola, cosi' le due cose non possono
@@ -868,8 +905,14 @@ def descrizione_nucleo(p, comp, nomi):
                 f"{nomi['lei']}, {p['eta_lei']:.0f} anni")
     else:
         base = (f"Nucleo formato dal solo {nomi['lui']}, {p['eta_lui']:.0f} anni")
-    return base + (f", con un figlio a carico ({fig})." if ha_figlio
-                   else ", senza figli a carico.")
+    frase = base + (f", con un figlio a carico ({fig})." if ha_figlio
+                    else ", senza figli a carico.")
+    conv = p.get('_conviventi') or []
+    if conv:
+        frase += (' Vivono col nucleo anche ' + ', '.join(
+            f"{c['nome']} ({c['eta']:.0f} anni)" for c in conv)
+            + ': le loro spese e i loro contributi entrano nel calcolo.')
+    return frase
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1061,7 +1104,7 @@ def relazione(p, comp, nomi, scenario, ris, righe, marg, soglia, offsets, curve,
     ha_lei, ha_figlio = 'lei' in comp, 'figlio' in comp
     adulti = [nomi['lui']] + ([nomi['lei']] if ha_lei else [])
     redditi = p['reddito_lui'] + (p['reddito_lei'] if ha_lei else 0)
-    risparmio = (redditi - p['spesa']) / 12
+    risparmio = (redditi - p['spesa'] + saldo_conviventi(p)) / 12
     plus = p['patrimonio'] - p['carico']
     plus_netta = plus * (1 - p['tassa'] / 100)
 
@@ -1101,7 +1144,11 @@ def relazione(p, comp, nomi, scenario, ris, righe, marg, soglia, offsets, curve,
              'disinvestimenti futuri costano più di quanto si incassa: nel modello '
              'ogni prelievo è calcolato al lordo dell’imposta.'),
         _par(f"I redditi netti ammontano a {_eur(redditi)} l’anno e la spesa del nucleo a "
-             f"{_eur(p['spesa'])}: ne risulta un risparmio di ", (_eur(risparmio) + ' al mese', True),
+             f"{_eur(p['spesa'])}"
+             + (f" (gli altri conviventi aggiungono {_eur(sum(c['contr'] for c in p.get('_conviventi', [])))} "
+                f"di contributi e {_eur(sum(c['spesa'] for c in p.get('_conviventi', [])))} di spesa)"
+                if p.get('_conviventi') else '')
+             + ": ne risulta un risparmio di ", (_eur(risparmio) + ' al mese', True),
              '. Dopo l’uscita dal lavoro la spesa è ipotizzata a '
              f"{_eur(p['spesa_ridotta'])} l’anno."
              if p['spesa_ridotta'] != p['spesa'] else
@@ -1579,39 +1626,95 @@ def _campo(idc, etichetta, default, passo, suffisso, nota):
                     style={'marginBottom': '9px'})
 
 
-def _campo_nome(idc, etichetta, default):
+def _campo_nome(idc, etichetta, default, visibile=True):
     return html.Div([
         html.Label(etichetta, style={'fontSize': '10px', 'color': '#666',
                                      'display': 'block', 'marginBottom': '2px'}),
         dcc.Input(id=f'pl-{idc}', type='text', value=default, debounce=True,
                   placeholder=default,
-                  style={'width': '100px', 'padding': '4px 7px', 'fontSize': '12px',
+                  style={'width': '150px', 'padding': '4px 7px', 'fontSize': '12px',
                          'border': '1px solid #ccd9ee', 'borderRadius': '5px',
                          'fontFamily': 'Inter, sans-serif'}),
-    ], id=f'pl-box-{idc}', style={'display': 'block'})
+    ], id=f'pl-box-{idc}',
+        style={'display': 'block' if visibile else 'none', 'margin': '2px 0 8px 20px'})
+
+
+# Altri conviventi: fino a MAX_CONVIVENTI, ognuno coi suoi campi (id fissi, perché il
+# callback del calcolo li ha come Input).
+MAX_CONVIVENTI = 4
+#   (chiave, etichetta, default, passo, suffisso)
+CAMPI_CONVIVENTE = [
+    ('eta',   'Età',                       0,     1,   'anni'),
+    ('spesa', 'Spesa in più per il nucleo', 0,     500, '€/anno'),
+    ('contr', 'Contributo al nucleo',       0,     500, '€/anno'),
+    ('fino',  'Conta fino ai suoi',         25,    1,   'anni'),
+]
+
+
+def _spunta(idc, etichetta):
+    return dcc.Checklist(
+        id=idc, value=[], options=[{'label': etichetta, 'value': 'si'}],
+        labelStyle={'display': 'block', 'fontSize': '11.5px', 'color': '#333',
+                    'cursor': 'pointer', 'fontWeight': '600'},
+        inputStyle={'marginRight': '5px'})
+
+
+def _riga_convivente(i):
+    stile_in = {'width': '84px', 'padding': '3px 6px', 'fontSize': '12px',
+                'border': '1px solid #ccd9ee', 'borderRadius': '5px',
+                'fontFamily': 'Inter, sans-serif'}
+    campi = [html.Div([
+        html.Label('Nome', style={'fontSize': '10px', 'color': '#666', 'display': 'block'}),
+        dcc.Input(id=f'pl-conv{i}-nome', type='text', value='', debounce=True,
+                  placeholder=f'Convivente {i}', style={**stile_in, 'width': '150px'}),
+    ], style={'flex': '1 1 100%'})]
+    for k, et, dflt, passo, suff in CAMPI_CONVIVENTE:
+        campi.append(html.Div([
+            html.Label(f'{et} ({suff})', style={'fontSize': '10px', 'color': '#666',
+                                                'display': 'block'}),
+            dcc.Input(id=f'pl-conv{i}-{k}', type='number', value=dflt, step=passo,
+                      debounce=True, style=stile_in),
+        ]))
+    return html.Div(campi, id=f'pl-conv{i}-box', className='pl-conv-riga',
+                    style={'display': 'none'})
 
 
 def _pannello_nucleo():
-    """Chi compone il nucleo e come si chiama. Sta in cima perché decide tutto il
-    resto: quali campi compaiono, quali scenari esistono, come è scritta la
+    """Chi compone il nucleo e come si chiama. Si parte da una persona sola: ogni
+    spunta fa comparire i campi di chi si aggiunge. Sta in cima perché decide tutto
+    il resto: quali campi compaiono, quali scenari esistono, come è scritta la
     relazione."""
     return html.Div([
-        dcc.Checklist(
-            id='pl-composizione', value=['lei', 'figlio'],
-            options=[{'label': ' Coniuge o convivente', 'value': 'lei'},
-                     {'label': ' Figlio a carico', 'value': 'figlio'}],
-            labelStyle={'display': 'block', 'fontSize': '11.5px', 'color': '#333',
-                        'marginBottom': '2px', 'cursor': 'pointer'},
-            inputStyle={'marginRight': '4px'}),
-        html.Div('Togliendo la spunta spariscono i campi e gli scenari che riguardano '
-                 'quella persona, e la relazione lo dichiara.',
-                 style={'fontSize': '10px', 'color': '#999', 'margin': '4px 0 10px',
-                        'lineHeight': '1.45'}),
+        dcc.Store(id='pl-composizione', data=[]),
+        _campo_nome('nome_lui', 'Nome', NOMI_DEFAULT['lui']),
+        _spunta('pl-comp-lei', 'Coniuge o convivente'),
+        _campo_nome('nome_lei', 'Nome del coniuge o convivente', NOMI_DEFAULT['lei'],
+                    visibile=False),
+        _spunta('pl-comp-figlio', 'Figlio a carico'),
+        _campo_nome('nome_figlio', 'Nome del figlio', NOMI_DEFAULT['figlio'], visibile=False),
+        _spunta('pl-comp-altri', 'Altri conviventi'),
         html.Div([
-            _campo_nome('nome_lui', 'Nome', NOMI_DEFAULT['lui']),
-            _campo_nome('nome_lei', 'Coniuge', NOMI_DEFAULT['lei']),
-            _campo_nome('nome_figlio', 'Figlio', NOMI_DEFAULT['figlio']),
-        ], style={'display': 'flex', 'gap': '8px', 'flexWrap': 'wrap'}),
+            html.Div([
+                html.Span('Quanti', style={'fontSize': '10px', 'color': '#666',
+                                           'marginRight': '6px'}),
+                dcc.RadioItems(id='pl-conv-quanti', value=1, inline=True,
+                               options=[{'label': str(n), 'value': n}
+                                        for n in range(1, MAX_CONVIVENTI + 1)],
+                               labelStyle={'fontSize': '11.5px', 'marginRight': '10px',
+                                           'cursor': 'pointer'},
+                               inputStyle={'marginRight': '3px'}),
+            ], style={'display': 'flex', 'alignItems': 'center', 'marginBottom': '6px'}),
+            *[_riga_convivente(i) for i in range(1, MAX_CONVIVENTI + 1)],
+            html.Div('Altri figli, genitori o parenti che vivono col nucleo. La spesa in più '
+                     'si aggiunge a quella del nucleo, il contributo (reddito o pensione che '
+                     'portano) si somma ai redditi; entrambi valgono fino all’età indicata '
+                     'e finché c’è almeno uno degli adulti.',
+                     style={'fontSize': '10px', 'color': '#999', 'lineHeight': '1.45'}),
+        ], id='pl-box-altri', style={'display': 'none', 'margin': '2px 0 8px 20px'}),
+        html.Div('Togliendo una spunta spariscono i campi e gli scenari che riguardano '
+                 'quella persona, e la relazione lo dichiara.',
+                 style={'fontSize': '10px', 'color': '#999', 'marginTop': '6px',
+                        'lineHeight': '1.45'}),
     ])
 
 
@@ -1837,7 +1940,7 @@ def layout():
                                            'color': BLU, 'marginRight': '8px'}),
             dcc.Dropdown(id='pl-scenario', value='base', clearable=False,
                          options=[{'label': l, 'value': v} for v, l
-                                  in scenari_applicabili(['lei', 'figlio'], NOMI_DEFAULT)],
+                                  in scenari_applicabili([], NOMI_DEFAULT)],
                          style={'flex': '0 1 330px', 'minWidth': '0', 'fontSize': '12px'}),
         ], className='pl-scenario-riga'),
         dcc.Loading(type='dot', color=BLU, children=html.Div(id='pl-risultati')),
@@ -1862,6 +1965,9 @@ CSS = """
   .pl-colonna-ris { flex: 1 1 auto; min-width: 0; }
   .pl-colonna-ris > .pl-box { background: #fff; }
   .pl-scenario-riga { display: flex; align-items: center; margin-bottom: 12px; }
+  .pl-conv-riga { display: flex; flex-wrap: wrap; gap: 6px 10px; padding: 6px 8px;
+                  margin-bottom: 6px; background: #fff; border: 1px solid #e2e8f0;
+                  border-radius: 5px; }
   @media (max-width: 900px) {
     .pl-corpo { flex-direction: column; gap: 0; }
     .pl-colonna-par, .pl-colonna-ris { flex: 1 1 auto; width: 100%; max-height: none;
@@ -1884,12 +1990,15 @@ def register_callbacks(app):
         Output({'type': 'pl-nota', 'index': ALL}, 'children'),
         Output('pl-box-nome_lei', 'style'),
         Output('pl-box-nome_figlio', 'style'),
-        Input('pl-composizione', 'value'),
+        Output('pl-box-altri', 'style'),
+        *[Output(f'pl-conv{i}-box', 'style') for i in range(1, MAX_CONVIVENTI + 1)],
+        Input('pl-composizione', 'data'),
+        Input('pl-conv-quanti', 'value'),
         Input('pl-nome_lui', 'value'),
         Input('pl-nome_lei', 'value'),
         Input('pl-nome_figlio', 'value'),
     )
-    def _campi_visibili(comp, n_lui, n_lei, n_figlio):
+    def _campi_visibili(comp, quanti, n_lui, n_lei, n_figlio):
         comp = comp or []
         nomi = nomi_da(n_lui, n_lei, n_figlio)
         per_id = {c[0]: c for c in CAMPI}
@@ -1904,17 +2013,31 @@ def register_callbacks(app):
                  for o in ctx.outputs_list[0]]
         etich = [testo(per_id[o['id']['index']][1], nomi) for o in ctx.outputs_list[1]]
         note  = [testo(per_id[o['id']['index']][6], nomi) for o in ctx.outputs_list[2]]
-        mostra = {'display': 'block'}
+        mostra = {'display': 'block', 'margin': '2px 0 8px 20px'}
         nascondi = {'display': 'none'}
+        altri = 'altri' in comp
+        righe = [{'display': 'flex'} if altri and i <= (quanti or 1) else nascondi
+                 for i in range(1, MAX_CONVIVENTI + 1)]
         return (stili, etich, note,
                 mostra if 'lei' in comp else nascondi,
-                mostra if 'figlio' in comp else nascondi)
+                mostra if 'figlio' in comp else nascondi,
+                mostra if altri else nascondi, *righe)
+
+    # ── Le tre spunte formano la composizione del nucleo ────────────────────
+    @app.callback(
+        Output('pl-composizione', 'data'),
+        Input('pl-comp-lei', 'value'),
+        Input('pl-comp-figlio', 'value'),
+        Input('pl-comp-altri', 'value'),
+    )
+    def _componi(lei, figlio, altri):
+        return ([k for k, v in (('lei', lei), ('figlio', figlio), ('altri', altri)) if v])
 
     # ── Gli scenari disponibili dipendono da chi c'è ────────────────────────
     @app.callback(
         Output('pl-scenario', 'options'),
         Output('pl-scenario', 'value'),
-        Input('pl-composizione', 'value'),
+        Input('pl-composizione', 'data'),
         Input('pl-nome_lui', 'value'),
         Input('pl-nome_lei', 'value'),
         Input('pl-nome_figlio', 'value'),
@@ -2017,22 +2140,29 @@ def register_callbacks(app):
     @app.callback(
         Output('pl-risultati', 'children'),
         Input('pl-scenario', 'value'),
-        Input('pl-composizione', 'value'),
+        Input('pl-composizione', 'data'),
         Input('pl-nome_lui', 'value'),
         Input('pl-nome_lei', 'value'),
         Input('pl-nome_figlio', 'value'),
         Input('pl-mercato', 'data'),
+        Input('pl-conv-quanti', 'value'),
+        *[Input(f'pl-conv{i}-{k}', 'value') for i in range(1, MAX_CONVIVENTI + 1)
+          for k in ['nome'] + [c[0] for c in CAMPI_CONVIVENTE]],
         *[Input(f'pl-{c[0]}', 'value') for c in CAMPI],
     )
-    def _calcola(scenario, comp, n_lui, n_lei, n_figlio, mercato, *valori):
+    def _calcola(scenario, comp, n_lui, n_lei, n_figlio, mercato, quanti, *valori):
         comp = comp or []
         nomi = nomi_da(n_lui, n_lei, n_figlio)
+        per_conv = 1 + len(CAMPI_CONVIVENTE)
+        grezzi_conv = valori[:MAX_CONVIVENTI * per_conv]
+        valori = valori[MAX_CONVIVENTI * per_conv:]
         # Un campo svuotato dall'utente torna None: si riprende il default, altrimenti
         # il calcolo esploderebbe mentre si sta ancora scrivendo. NON e' cosi' che si
         # toglie una persona dal nucleo: per quello c'e' la spunta.
         p = {c[0]: (c[2] if v is None else float(v)) for c, v in zip(CAMPI, valori)}
         p['simulazioni'] = int(max(200, min(20000, p['simulazioni'])))
         p['_nomi'] = nomi
+        p['_conviventi'] = (conviventi_da(grezzi_conv, quanti) if 'altri' in comp else [])
         soglia = p['soglia']
 
         scen = scenari_applicabili(comp, nomi)
@@ -2046,7 +2176,7 @@ def register_callbacks(app):
 
         ha_lei = 'lei' in comp
         redditi = p['reddito_lui'] + (p['reddito_lei'] if ha_lei else 0)
-        risparmio = (redditi - p['spesa']) / 12
+        risparmio = (redditi - p['spesa'] + saldo_conviventi(p)) / 12
         chiave = 'entrambi' if ha_lei else 'solo'
         primo = prima_uscita(offsets, curve[chiave], soglia)
 
