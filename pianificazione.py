@@ -115,7 +115,8 @@ CAMPI = [
     # ricava da questi campi (totali_persone) sommando solo le persone presenti.
     ('patrimonio',   'Patrimonio finanziario {lui}', 0, 1000, '€', 'Patrimonio', '', ''),
     ('carico',       'Costo di carico {lui}',          0, 1000, '€', 'Patrimonio',
-     'Serve a calcolare l’imposta del 26% sui disinvestimenti futuri.', ''),
+     'Quanto hai investito: serve a calcolare l’imposta del 26% sulla plusvalenza. '
+     'Vuoto = uguale al patrimonio (nessun guadagno accumulato finora).', ''),
     ('patr_lei',     'Patrimonio finanziario {lei}',  0, 1000, '€', 'Patrimonio', '', 'lei'),
     ('carico_lei',   'Costo di carico {lei}',         0, 1000, '€', 'Patrimonio', '', 'lei'),
     ('patr_figlio',  'Patrimonio finanziario {figlio}', 0, 1000, '€', 'Patrimonio', '', 'figlio'),
@@ -569,8 +570,12 @@ def totali_persone(p, comp):
         spese.append((nomi['lei'], p['spesa_lei']))
     p['_dett'] = {'patrimonio': persone, 'spese': spese}
     p['spesa_comune'] = p['spesa']
-    p['patrimonio'] = float(sum(x[1] for x in persone))
-    p['carico'] = float(sum(x[2] for x in persone))
+    # Costo di carico vuoto (o 0) = uguale al patrimonio: nessuna plusvalenza oggi.
+    p['_carico_inserito'] = any((x[2] or 0) > 0 for x in persone if (x[1] or 0) > 0)
+    persone = [(n, pa, c if (c or 0) > 0 else pa) for n, pa, c in persone]
+    p['_dett']['patrimonio'] = persone
+    p['patrimonio'] = float(sum((x[1] or 0) for x in persone))
+    p['carico'] = float(sum((x[2] or 0) for x in persone))
     p['spesa'] = float(sum(x[1] for x in spese))
     if p.get('spesa_ridotta') is None:          # campo vuoto: nessun taglio in pensione
         p['spesa_ridotta'] = p['spesa']
@@ -930,6 +935,67 @@ def simula(p, prof, n=None, seme=SEME):
     }
 
 
+def percorso(p, prof, con_flussi=True):
+    """Il piano rifatto a mano, anno per anno, col rendimento MEDIO di ogni fase e
+    nessuna oscillazione: e' il conto che si farebbe con la calcolatrice
+    (100.000 € al 2,7% per 40 anni = 100.000 × 1,027^40). Stesse regole di
+    `simula` — due fasi di rendimento, bollo, salvadanaio del risparmio che copre
+    per primo i disavanzi, imposte sulla plusvalenza dei prelievi — ma un solo
+    percorso, in euro correnti. Serve a spiegare, non a decidere: il rischio lo
+    misura la simulazione.  → dict di serie annue e totali"""
+    T = prof['anni']
+    infl, tau, bollo = p['inflazione'] / 100, p['tassa'] / 100, p['bollo'] / 100
+    k = int(np.clip(prof.get('anno_pens') if prof.get('anno_pens') is not None else T, 0, T))
+    mu = np.full(T, p['rendimento'] / 100)
+    mu[k:] = p['rendimento_pens'] / 100
+    dest = p.get('dest_risp') or 'fermo'
+    if dest in _RISP_RIPIEGO:
+        r_s = float(p.get('_mu_risp', 0.0))
+    elif dest == 'deposito':
+        r_s = float(p.get('rend_liq', 0)) / 100 * (1 - tau)
+    else:
+        r_s = 0.0
+
+    # Costo di carico non inserito: totali_persone lo ha già posto uguale al patrimonio.
+    carico = float(p['carico']) if p['carico'] > 0 else float(p['patrimonio'])
+    W, B = np.array([float(p['patrimonio'])]), np.array([carico])
+    S, SB = np.zeros(1), np.zeros(1)
+    W_ = np.zeros(T + 1); S_ = np.zeros(T + 1)
+    W_[0] = W[0]
+    versato = prelevato = bollo_pag = tasse_prel = 0.0
+    ko = None
+    for t in range(T):
+        flusso = (float(prof['reddito'][t] - prof['spesa'][t]) * (1 + infl) ** (t + 1)
+                  if con_flussi else 0.0)
+        if flusso >= 0:
+            S, SB = S + flusso, SB + flusso
+            versato += flusso
+        else:
+            prima = float(W[0] + S[0])
+            S, SB, manca = _preleva(S, SB, np.array([-flusso]), tau)
+            W, B, manca = _preleva(W, B, manca, tau)
+            preso = prima - float(W[0] + S[0])
+            prelevato += -flusso - float(manca[0])
+            tasse_prel += max(0.0, preso - (-flusso - float(manca[0])))
+            if manca[0] > 1e-6 and ko is None:
+                ko = t
+        W = W * (1 + mu[t])
+        bollo_pag += float(W[0]) * bollo
+        W = W * (1 - bollo)
+        S = S * (1 + r_s)
+        if dest in _RISP_RIPIEGO:
+            bollo_pag += float(S[0]) * bollo
+            S = S * (1 - bollo)
+        else:
+            SB = S
+        W_[t + 1], S_[t + 1] = W[0], S[0]
+    plus = max(0.0, float(W[0] - B[0])) + max(0.0, float(S[0] - SB[0]))
+    return {'T': T, 'k': k, 'mu': mu, 'r_s': r_s, 'W': W_, 'S': S_,
+            'finale': float(W[0] + S[0]), 'plus': plus, 'tasse_fine': tau * plus,
+            'versato': versato, 'prelevato': prelevato, 'tasse_prel': tasse_prel,
+            'bollo': bollo_pag, 'ko': ko, 'deflat': (1 + infl) ** T}
+
+
 def scansione_uscita(p, comp, n=800, passo=1):
     """Per ogni possibile data di uscita dal lavoro calcola la probabilita' di
     successo. Con il coniuge: smettono entrambi / solo lui / solo lei. Da soli,
@@ -1048,6 +1114,165 @@ def _titolo(t, sottotitolo='', margine='18px'):
         html.Div(t, style={'fontSize': '13px', 'fontWeight': '700', 'color': BLU}),
         html.Div(sottotitolo, style={'fontSize': '11px', 'color': '#666'}) if sottotitolo else None,
     ], style={'marginTop': margine, 'marginBottom': '5px'})
+
+
+def _pct_it(x, dec=1):
+    return f"{x * 100:.{dec}f}%".replace('.', ',')
+
+
+def _blocco_percorso(p, prof, mercato, nomi):
+    """«Il patrimonio passo per passo»: il conto fatto a mano, che si allunga di una
+    riga per ogni dato inserito. Parte dal solo patrimonio; il risparmio, le spese
+    e le pensioni compaiono appena hanno un valore. Rendimento medio e nessuna
+    oscillazione, cosi' ogni numero si rifa' con la calcolatrice."""
+    solo = percorso(p, prof, con_flussi=False)
+    tutto = percorso(p, prof, con_flussi=True)
+    T, k = solo['T'], solo['k']
+    eta0 = p['eta_lui']
+    v0 = float(p['patrimonio'])
+    ha_flussi = tutto['versato'] > 0 or tutto['prelevato'] > 0 or tutto['ko'] is not None
+    if v0 <= 0 and not ha_flussi:
+        return html.Div([
+            _titolo('Il patrimonio passo per passo',
+                    'Inserisci il patrimonio di oggi: qui comparirà il conto, una riga per '
+                    'ogni dato che aggiungi.', margine='0'),
+        ])
+
+    mercato = mercato or {}
+    nome_acc = (f"profilo {NOME_PROFILO.get(mercato.get('profilo'), '')}"
+                if mercato.get('applicato') else 'rendimento scritto a mano')
+    dec = mercato.get('decumulo') or {}
+    nome_dec = f"profilo {dec['nome']}" if dec.get('nome') else 'rendimento scritto a mano'
+    r1, r2 = p['rendimento'] / 100, p['rendimento_pens'] / 100
+
+    righe = []          # (testo, valore, stile)
+    def riga(testo, valore, tipo=''):
+        righe.append((testo, valore, tipo))
+
+    riga(f'Patrimonio di oggi, a {eta0:.0f} anni', _eur(v0))
+    if v0 > 0:
+        c0 = float(p['carico'])
+        if not p.get('_carico_inserito', p['carico'] > 0):
+            riga('Costo di carico: non inserito, si considera uguale al patrimonio '
+                 '(nessun guadagno accumulato finora)', _eur(c0), 'oggi')
+        else:
+            riga('Costo di carico (quanto è stato investito)', _eur(c0), 'oggi')
+            g = v0 - c0
+            riga('Guadagno in conto capitale già accumulato' if g >= 0
+                 else 'Perdita in conto capitale accumulata',
+                 ('+ ' if g >= 0 else '− ') + _eur(abs(g)), 'piu' if g >= 0 else 'meno')
+    lordo = v0
+    if abs(r1 - r2) < 1e-12 and nome_acc == nome_dec:
+        k = T                       # una fase sola: una riga sola
+    if k > 0:
+        lordo = v0 * (1 + r1) ** min(k, T)
+        riga(f'Cresce al {_pct_it(r1, 2)} l’anno per {min(k, T)} anni, fino ai {eta0 + min(k, T):.0f} '
+             f'anni ({nome_acc}): {_eur(v0)} × ' + f'{1 + r1:.4f}'.replace('.', ',') + f'^{min(k, T)}',
+             _eur(lordo))
+    if k < T:
+        prima = lordo
+        lordo = prima * (1 + r2) ** (T - k)
+        fase = 'poi' if k > 0 else 'Cresce'
+        riga(f'{fase} al {_pct_it(r2, 2)} l’anno per {T - k} anni, fino ai {eta0 + T:.0f} anni '
+             f'({nome_dec}{", dopo l’uscita dal lavoro" if k > 0 else ""}): '
+             f'{_eur(prima)} × ' + f'{1 + r2:.4f}'.replace('.', ',') + f'^{T - k}', _eur(lordo))
+    fin_solo = float(solo['W'][-1])
+    if p['bollo'] > 0:
+        riga(f"Imposta di bollo {_pct_it(p['bollo'] / 100, 2)} l’anno sul dossier",
+             '− ' + _eur(lordo - fin_solo), 'meno')
+    riga(f'Patrimonio a {eta0 + T:.0f} anni', _eur(fin_solo), 'tot')
+
+    if ha_flussi:
+        if tutto['versato'] > 0:
+            dove = {'fermo': 'non investito, non si rivaluta',
+                    'deposito': f"su conto deposito al {_pct_it(tutto['r_s'], 2)} netto"}.get(
+                        p.get('dest_risp') or 'fermo',
+                        f"investito nel profilo {NOME_PROFILO.get(p.get('dest_risp'), '')} "
+                        f"al {_pct_it(tutto['r_s'], 2)}")
+            riga(f'Risparmio messo da parte negli anni ({dove})', '+ ' + _eur(tutto['versato']), 'piu')
+        if tutto['prelevato'] > 0:
+            riga('Spese non coperte da redditi e pensioni, prelevate dal capitale',
+                 '− ' + _eur(tutto['prelevato']), 'meno')
+        if tutto['tasse_prel'] > 0.5:
+            riga('Imposte sulla plusvalenza dei titoli venduti per quei prelievi',
+                 '− ' + _eur(tutto['tasse_prel']), 'meno')
+        diff = tutto['finale'] - fin_solo
+        riga('Effetto complessivo (compresi i rendimenti persi o guadagnati su quelle somme)',
+             ('+ ' if diff >= 0 else '− ') + _eur(abs(diff)), 'piu' if diff >= 0 else 'meno')
+        riga(f'Capitale a {eta0 + T:.0f} anni', _eur(tutto['finale']), 'tot')
+    fin = tutto['finale']
+    if tutto['ko'] is not None:
+        riga(f"Il capitale finisce a {eta0 + tutto['ko'] + 1:.0f} anni: le spese superano "
+             'redditi, pensioni e patrimonio', '0 €', 'meno')
+    netto = fin
+    if tutto['tasse_fine'] > 0.5:
+        netto = fin - tutto['tasse_fine']
+        riga(f"Se si vendesse tutto: imposta {p['tassa']:.0f}% sulla plusvalenza di "
+             f"{_eur(tutto['plus'])} (valore finale meno costo di carico e risparmi versati)",
+             '− ' + _eur(tutto['tasse_fine']), 'meno')
+        riga('Netto incassato', _eur(netto), 'tot')
+    if p['inflazione'] > 0:
+        riga(f"In euro di oggi (inflazione {_pct_it(p['inflazione'] / 100)} per {T} anni: "
+             "÷ " + f"{tutto['deflat']:.3f}".replace('.', ',') + ')', _eur(netto / tutto['deflat']), 'oggi')
+
+    col = {'meno': ROSSO, 'piu': VERDE, 'oggi': '#555'}
+    tr = []
+    for testo, valore, tipo in righe:
+        st = {'padding': '6px 10px', 'fontSize': '12px', 'borderBottom': '1px solid #f0f3f8'}
+        if tipo == 'tot':
+            st.update({'fontWeight': '700', 'borderTop': '1px solid #c9d3e3', 'background': '#f8fafd'})
+        tr.append(html.Tr([
+            html.Td(testo, style=st),
+            html.Td(valore, style={**st, 'textAlign': 'right', 'whiteSpace': 'nowrap',
+                                   'color': col.get(tipo, BLU if tipo == 'tot' else '#222')}),
+        ]))
+    tabella = html.Table(html.Tbody(tr), style={'width': '100%', 'borderCollapse': 'collapse',
+                                                'fontFamily': 'Inter, sans-serif'})
+
+    eta = eta0 + np.arange(T + 1)
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=eta, y=solo['W'], name='Solo il patrimonio di oggi',
+                             line={'color': BLU, 'width': 2.5},
+                             hovertemplate='%{x:.0f} anni: %{y:,.0f} €<extra></extra>'))
+    if ha_flussi:
+        fig.add_trace(go.Scatter(x=eta, y=tutto['W'] + tutto['S'],
+                                 name='Con risparmio, spese e pensioni',
+                                 line={'color': VERDE, 'width': 2.5},
+                                 hovertemplate='%{x:.0f} anni: %{y:,.0f} €<extra></extra>'))
+    defl = (1 + p['inflazione'] / 100) ** np.arange(T + 1)
+    fig.add_trace(go.Scatter(x=eta, y=(tutto['W'] + tutto['S']) / defl, name='Lo stesso, in euro di oggi',
+                             line={'color': '#888', 'width': 1.5, 'dash': 'dot'},
+                             hovertemplate='%{x:.0f} anni: %{y:,.0f} € di oggi<extra></extra>'))
+    if 0 < k < T:
+        cima = float(max(np.max(solo['W']), np.max(tutto['W'] + tutto['S'])))
+        fig.add_trace(go.Scatter(x=[eta0 + k, eta0 + k], y=[0, cima], mode='lines',
+                                 line={'color': '#bbb', 'width': 1, 'dash': 'dash'},
+                                 name=f'Uscita dal lavoro ({eta0 + k:.0f} anni)', hoverinfo='skip'))
+    fig.update_layout(
+        margin={'l': 60, 'r': 20, 't': 10, 'b': 40}, height=320,
+        plot_bgcolor='white', paper_bgcolor='white',
+        font={'family': 'Inter, sans-serif', 'size': 11},
+        legend={'orientation': 'h', 'yref': 'container', 'y': 1, 'yanchor': 'top', 'x': 0,
+                'font': {'size': 10}},
+        xaxis={'title': f"Età di {nomi['lui']}", 'gridcolor': '#eef2f7'},
+        yaxis={'title': '€ correnti', 'gridcolor': '#eef2f7', 'tickformat': ',.0f',
+               'rangemode': 'tozero'},
+        hovermode='x unified')
+    fig.update_layout(margin={'t': 50})
+
+    return html.Div([
+        _titolo('Il patrimonio passo per passo',
+                'Il conto fatto con la calcolatrice: rendimento medio di ogni fase, nessuna '
+                'oscillazione, euro correnti. Si allunga di una riga per ogni dato che inserisci.',
+                margine='0'),
+        tabella,
+        dcc.Graph(figure=fig, config={'displayModeBar': False}, responsive=True,
+                  style={'height': '320px'}),
+        html.Div('Il «Patrimonio a fine piano» del riepilogo qui sotto è un’altra misura: la '
+                 'mediana di migliaia di scenari con le oscillazioni dei mercati, in euro di '
+                 'oggi. Con le oscillazioni il valore centrale è più basso di quello medio.',
+                 style={'fontSize': '11px', 'color': '#666', 'margin': '4px 0 18px'}),
+    ])
 
 
 def descrizione_nucleo(p, comp, nomi):
@@ -1341,13 +1566,19 @@ def relazione(p, comp, nomi, scenario, ris, righe, marg, soglia, offsets, curve,
 
     # ── 2. Da dove si parte ─────────────────────────────────────────────────
     sezioni.append(('La situazione di partenza', [
-        _par('Il patrimonio finanziario è di ', (_eur(p['patrimonio']), True),
-             _dettaglio_persone(p.get('_dett', {}).get('patrimonio'), 1),
-             ', a fronte di un costo di carico di ', (_eur(p['carico']), True),
-             f": la plusvalenza latente è di {_eur(plus)}, che al netto dell’imposta "
-             f"del {p['tassa']:.0f}% vale {_eur(plus_netta)}. È il motivo per cui i "
-             'disinvestimenti futuri costano più di quanto si incassa: nel modello '
-             'ogni prelievo è calcolato al lordo dell’imposta.'),
+        (_par('Il patrimonio finanziario è di ', (_eur(p['patrimonio']), True),
+              _dettaglio_persone(p.get('_dett', {}).get('patrimonio'), 1),
+              ', a fronte di un costo di carico di ', (_eur(p['carico']), True),
+              f": la plusvalenza latente è di {_eur(plus)}, che al netto dell’imposta "
+              f"del {p['tassa']:.0f}% vale {_eur(plus_netta)}. È il motivo per cui i "
+              'disinvestimenti futuri costano più di quanto si incassa: nel modello '
+              'ogni prelievo è calcolato al lordo dell’imposta.')
+         if p.get('_carico_inserito', True) else
+         _par('Il patrimonio finanziario è di ', (_eur(p['patrimonio']), True),
+              _dettaglio_persone(p.get('_dett', {}).get('patrimonio'), 1),
+              '. Il costo di carico non è stato inserito, quindi si considera uguale al '
+              'patrimonio: nessun guadagno accumulato finora, l’imposta del '
+              f"{p['tassa']:.0f}% si applicherà solo alla plusvalenza che maturerà da oggi.")),
         _par(f"I redditi netti ammontano a {_eur(redditi)} l’anno e la spesa del nucleo a "
              f"{_eur(p['spesa'])}"
              + _dettaglio_persone(p.get('_dett', {}).get('spese'), 1, 'spese comuni')
@@ -2497,6 +2728,7 @@ def register_callbacks(app):
         # vita intera del capitale — accumulo e poi decumulo fino all'eta' del
         # piano — e solo dopo il portafoglio da solo e la relazione in prosa.
         return html.Div([
+            _blocco_percorso(p, prof, mercato, nomi),
             _titolo('Riepilogo del piano',
                     'I numeri che rispondono alla domanda: regge o no.',
                     margine='0'),
