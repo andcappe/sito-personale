@@ -125,23 +125,27 @@ CAMPI = [
     # Un solo riquadro per cio' che entra e cio' che esce, prima e dopo la pensione:
     # la differenza e' il risparmio dell'anno.
     ('reddito_lui',  'Reddito netto da lavoro {lui}', 0, 500, '€/anno', 'Redditi e spese', '', ''),
+    ('spesa_lui',    'Spese di {lui}',                0,  500, '€/anno', 'Redditi e spese', '', ''),
     ('reddito_lei',  'Reddito netto da lavoro {lei}', 0, 500, '€/anno', 'Redditi e spese', '', 'lei'),
-    ('spesa',        'Spese comuni del nucleo',       0,  500, '€/anno', 'Redditi e spese',
+    ('spesa_lei',    'Spese di {lei}',                0,  500, '€/anno', 'Redditi e spese', '', 'lei'),
+    ('spesa',        'Spese comuni',                  0,  500, '€/anno', 'Redditi e spese',
      'Casa, utenze, auto, spesa alimentare: ciò che non è di una persona sola.', ''),
-    ('spesa_lui',    'Spese previste per {lui}',      0,  500, '€/anno', 'Redditi e spese', '', ''),
-    ('spesa_lei',    'Spese previste per {lei}',      0,  500, '€/anno', 'Redditi e spese', '', 'lei'),
-    ('spesa_figlio', 'Spese previste per {figlio}',   0,  500, '€/anno', 'Redditi e spese',
+    ('spesa_figlio', 'Spese di {figlio}',             0,  500, '€/anno', 'Redditi e spese',
      'Valgono fino all’età in cui {figlio} è autonomo (sezione Scenari avversi).', 'figlio'),
     ('pens_lui',     'Pensione netta {lui}',          0,  500, '€/anno', 'Redditi e spese',
      'Dalla stima dell’estratto conto INPS.', ''),
     ('eta_pens_lui', 'Decorrenza pensione {lui}',    67,   1, 'anni', 'Redditi e spese', '', ''),
+    ('spesa_pens_lui', 'Spese di {lui} in pensione', None, 500, '€/anno', 'Redditi e spese',
+     'Vuoto = uguali a quelle di quando lavora.', ''),
     ('pens_lei',     'Pensione netta {lei}',          0,  500, '€/anno', 'Redditi e spese',
      'Dalla stima dell’estratto conto INPS.', 'lei'),
     ('eta_pens_lei', 'Decorrenza pensione {lei}',    67,   1, 'anni', 'Redditi e spese', '', 'lei'),
-    ('spesa_ridotta','Spese annue in pensione', None, 500, '€/anno', 'Redditi e spese',
-     'Si tolgono dalla pensione dall’anno della decorrenza, al posto delle spese '
-     'di quando si lavora (con due adulti, dalla pensione dell’ultimo). Vuoto = uguali a quelle di quando si lavora. Le spese dei figli e '
-     'degli altri a carico continuano a parte.', ''),
+    ('spesa_pens_lei', 'Spese di {lei} in pensione', None, 500, '€/anno', 'Redditi e spese',
+     'Vuoto = uguali a quelle di quando lavora.', 'lei'),
+    ('spesa_pens_comune', 'Spese comuni in pensione', None, 500, '€/anno', 'Redditi e spese',
+     'Le spese in pensione prendono il posto di quelle di quando si lavora dall’anno '
+     'della decorrenza (con due adulti, dalla pensione dell’ultimo). Vuoto = uguali a '
+     'quelle di quando si lavora. Le spese dei figli e degli altri a carico continuano a parte.', ''),
 
     ('stop_lui',     '{lui} smette di lavorare a',     67,   1, 'anni', 'Uscita dal lavoro', '', ''),
     ('stop_lei',     '{lei} smette di lavorare a',     67,   1, 'anni', 'Uscita dal lavoro', '', 'lei'),
@@ -151,18 +155,11 @@ CAMPI = [
     ('pt_eta_lei',   '{lei} passa a orario ridotto a', 67,   1, 'anni', 'Uscita dal lavoro', '', 'lei'),
     ('pt_rid_lei',   'Riduzione orario {lei}',          0,   5, '%',    'Uscita dal lavoro', '', 'lei'),
 
-    ('rendimento',   'Rendimento nominale atteso',  7.0, 0.25, '%/anno', 'Mercato',
-     'Lo riempie il profilo di investimento, se la spunta «usa nel piano» è attiva. '
+    ('rendimento',   'Rendimento atteso',  7.0, 0.25, '%/anno', 'Rischio',
      'Al netto dei costi dello strumento.', ''),
-    ('volatilita',   'Volatilità',                 16.0, 0.5,  '%/anno', 'Mercato',
-     'Come sopra: la misura il profilo di investimento sui prezzi veri.', ''),
-    ('rendimento_pens', 'Rendimento in decumulo',   4.0, 0.25, '%/anno', 'Mercato',
-     'Dall’anno in cui ha smesso di lavorare l’ultimo degli adulti il capitale si '
-     'sposta su un portafoglio più prudente: chi vive di prelievi non può correre il '
-     'rischio dell’accumulo. Metterlo pari al rendimento atteso per non ipotizzare '
-     'alcun cambio di portafoglio.', ''),
-    ('volatilita_pens', 'Volatilità in decumulo',   7.0, 0.5,  '%/anno', 'Mercato',
-     'Il cambio di fase scatta nello stesso anno in cui parte la spesa ridotta.', ''),
+    ('volatilita',   'Volatilità',        16.0, 0.5,  '%/anno', 'Rischio', '', ''),
+    ('rendimento_pens', 'Rendimento atteso', 4.0, 0.25, '%/anno', 'Rischio', '', ''),
+    ('volatilita_pens', 'Volatilità',      7.0, 0.5,  '%/anno', 'Rischio', '', ''),
     ('inflazione',   'Inflazione',                  0.0, 0.25, '%/anno', 'Mercato', '', ''),
 
     ('rend_liq',     'Rendimento del conto deposito', 2.0, 0.25, '%/anno lordo', 'Risparmio',
@@ -202,8 +199,8 @@ CAMPI = [
 # L'ordine in cui si compila: prima chi e' e con che cosa parte, poi redditi e
 # spese (da cui nasce il risparmio), lavoro e pensioni, come si investe il
 # risparmio, e solo dopo mercato, fisco e obiettivi.
-# Il profilo di rischio si incastra prima di «Mercato» perche' ne riempie i campi.
-_ORDINE_GRUPPI = ['Famiglia', 'Patrimonio', 'Redditi e spese', 'Risparmio',
+# «Rischio» e' il Profilo di Rischio: viene subito dopo il patrimonio che investe.
+_ORDINE_GRUPPI = ['Famiglia', 'Patrimonio', 'Rischio', 'Redditi e spese', 'Risparmio',
                   'Uscita dal lavoro', 'Mercato', 'Fisco', 'Obiettivi',
                   'Scenari avversi']
 
@@ -567,7 +564,14 @@ def totali_persone(p, comp):
     spese = [('comuni', p['spesa']), (nomi['lui'], p['spesa_lui'])]
     if 'lei' in comp:
         spese.append((nomi['lei'], p['spesa_lei']))
-    p['_dett'] = {'patrimonio': persone, 'spese': spese}
+    # In pensione: ogni voce vuota resta uguale a quella di quando si lavora.
+    def _o(v, d):
+        return d if v is None else v
+    spese_pens = [('comuni', _o(p.get('spesa_pens_comune'), p['spesa'])),
+                  (nomi['lui'], _o(p.get('spesa_pens_lui'), p['spesa_lui']))]
+    if 'lei' in comp:
+        spese_pens.append((nomi['lei'], _o(p.get('spesa_pens_lei'), p['spesa_lei'])))
+    p['_dett'] = {'patrimonio': persone, 'spese': spese, 'spese_pens': spese_pens}
     p['spesa_comune'] = p['spesa']
     # Costo di carico vuoto (o 0) = uguale al patrimonio: nessuna plusvalenza oggi.
     p['_carico_inserito'] = any((x[2] or 0) > 0 for x in persone if (x[1] or 0) > 0)
@@ -576,8 +580,7 @@ def totali_persone(p, comp):
     p['patrimonio'] = float(sum((x[1] or 0) for x in persone))
     p['carico'] = float(sum((x[2] or 0) for x in persone))
     p['spesa'] = float(sum(x[1] for x in spese))
-    if p.get('spesa_ridotta') is None:          # campo vuoto: nessun taglio in pensione
-        p['spesa_ridotta'] = p['spesa']
+    p['spesa_ridotta'] = float(sum(x[1] for x in spese_pens))
     return p
 
 
@@ -1155,9 +1158,9 @@ def _blocco_percorso(p, prof, mercato, nomi):
 
     mercato = mercato or {}
     nome_acc = (f"profilo {NOME_PROFILO.get(mercato.get('profilo'), '')}"
-                if mercato.get('applicato') else 'rendimento scritto a mano')
+                if mercato.get('applicato') else 'rendimento a piacere')
     dec = mercato.get('decumulo') or {}
-    nome_dec = f"profilo {dec['nome']}" if dec.get('nome') else 'rendimento scritto a mano'
+    nome_dec = f"profilo {dec['nome']}" if dec.get('nome') else 'rendimento a piacere'
     r1, r2 = p['rendimento'] / 100, p['rendimento_pens'] / 100
 
     righe = []          # (testo, valore, stile)
@@ -1495,7 +1498,7 @@ def _righe_portafoglio(mercato):
                     'costringere a vendere nel momento sbagliato.')
     if not m.get('applicato'):
         frase += (' Il piano però non usa queste misure: rendimento e volatilità '
-                  'sono quelli impostati a mano nel gruppo Mercato.')
+                  'sono quelli scritti a mano nel Profilo di Rischio.')
     righe = [_par(frase)]
     # Il portafoglio del decumulo e' un secondo portafoglio, non un'ipotesi sul
     # primo: se e' stato scelto un profilo se ne dicono i numeri misurati, se il
@@ -1660,7 +1663,8 @@ def relazione(p, comp, nomi, scenario, ris, righe, marg, soglia, offsets, curve,
                 if p.get('_conviventi') else '')
              + ": ne risulta un risparmio di ", (_eur(risparmio) + ' al mese', True),
              '. Dalla pensione la spesa è ipotizzata a '
-             f"{_eur(p['spesa_ridotta'])} l’anno."
+             f"{_eur(p['spesa_ridotta'])} l’anno"
+             + _dettaglio_persone(p.get('_dett', {}).get('spese_pens'), 1, 'spese comuni') + '.'
              if p['spesa_ridotta'] != p['spesa'] else
              '. La spesa è ipotizzata invariata anche in pensione.'),
         _par(_frase_pensione(p, ris_pens, nomi, comp) + ' ' + _frase_risparmio(p)),
@@ -1965,7 +1969,8 @@ def _blocco_proiezione(p, dati):
     del piano, piu' sotto: tenerli separati e' l'unico modo di vedere quanto
     rischio c'e' nel portafoglio in quanto tale."""
     dati = dati or {}
-    nome = NOME_PROFILO.get(dati.get('profilo'), 'non definito')
+    nome = ('a piacere' if dati.get('profilo') == 'mano'
+            else NOME_PROFILO.get(dati.get('profilo'), 'non definito'))
     avvisi = dati.get('avvisi') or []
 
     if not dati.get('ok'):
@@ -1993,8 +1998,10 @@ def _blocco_proiezione(p, dati):
     sotto = ((f"Esempio su {_eur(v0)} (il patrimonio non è ancora inserito), solo per "
               "effetto del mercato: " if esempio else
               f"Dal patrimonio di oggi ({_eur(v0)}), solo per effetto del mercato: ") + (
-             f"nessun versamento e nessun prelievo. Misure su {dati['giorni']} giorni "
-             f"di borsa, da {dati['da']} al {dati['a']}."))
+             ("nessun versamento e nessun prelievo. Rendimento e volatilità scritti a mano."
+              if dati.get('manuale') else
+              f"nessun versamento e nessun prelievo. Misure su {dati['giorni']} giorni "
+              f"di borsa, da {dati['da']} al {dati['a']}.")))
     if dati.get('standard_modificato'):
         sotto += ' Gli strumenti del profilo sono stati sostituiti a mano.'
     pezzi = [_titolo(f'Proiezione del portafoglio — profilo {nome}', sotto)]
@@ -2013,15 +2020,15 @@ def _blocco_proiezione(p, dati):
                       style={'fontWeight': '700'}),
             html.Span('. Sono il realizzato della finestra scelta, non una previsione: '
                       'su un orizzonte di decenni si usa di norma un’ipotesi più '
-                      'prudente. Per deciderla a mano togli la spunta «usa nel piano» '
-                      'e scrivi i valori nel gruppo Mercato.'),
+                      'prudente. Per deciderla a mano scegli «' + _A_PIACERE + '» nel Profilo di Rischio.'),
         ], '#7a5c00', '#fdf8ec', '#f0e2bd'))
 
     pezzi.append(html.Div([
         _card('Rendimento medio', f'{mu:+.1%}'.replace('.', ','),
               f"composto {dati['cagr']:+.1%}".replace('.', ',') + ' l’anno',
               VERDE if mu > 0 else ROSSO),
-        _card('Volatilità', f'{sd:.1%}'.replace('.', ','), 'annua, misurata sui prezzi'),
+        _card('Volatilità', f'{sd:.1%}'.replace('.', ','),
+              'annua, scritta a mano' if dati.get('manuale') else 'annua, misurata sui prezzi'),
         _card('VaR 95% a 1 anno', _pct(dati.get('var_modello')),
               'perdita superata da un anno su venti'
               + (f" — realizzato {_pct(dati['var'])}" if dati.get('var') is not None
@@ -2059,6 +2066,10 @@ def _blocco_proiezione(p, dati):
              'Il modello è dunque più mite di quanto sia davvero successo: la finestra '
              'contiene una crisi che la sola volatilità non basta a descrivere, e vale '
              'la pena alzare a mano la volatilità del piano.'))
+    elif dati.get('manuale'):
+        frase_var = ('Il bordo basso del cono è disegnato dal VaR del modello: a un anno vale '
+                     + _pct(dati['var_modello']) + ', e il condizionale '
+                     + _pct(dati['cvar_modello']) + '.')
     else:
         frase_var = ('Lo storico disponibile non basta per misurare il VaR su finestre '
                      'annue: restano validi rendimento e volatilità.')
@@ -2069,7 +2080,8 @@ def _blocco_proiezione(p, dati):
              ': non il 5° percentile, ma la media di quanto resterebbe nel 5% dei '
              'percorsi peggiori. È la domanda giusta da porsi — non «quanto posso '
              'perdere al massimo» ma «quanto perdo quando perdo».'),
-        _par('Sulla finestra misurata il portafoglio ha reso in media ',
+        _par('Con i valori scritti a mano il portafoglio rende in media '
+             if dati.get('manuale') else 'Sulla finestra misurata il portafoglio ha reso in media ',
              (f'{mu:+.1%}'.replace('.', ',') + ' l’anno', True),
              f" ({dati['cagr']:+.1%} composto)".replace('.', ',') +
              f", con una volatilità del {sd:.1%}".replace('.', ',') + '.'),
@@ -2286,10 +2298,13 @@ def _nota_standard(az, ob):
     return f'Profili standard: {descr(az, AZIONARIO)} e {descr(ob, OBBLIG)}.'
 
 
+_A_PIACERE = 'Rendimento e volatilità a piacere'
+
+
 def _pannello_profilo():
-    """Il profilo di investimento. Sta sopra il gruppo Mercato perché è quello
-    che ne riempie i campi: rendimento e volatilità non si scrivono a mano, si
-    misurano sui prezzi degli strumenti scelti."""
+    """Il profilo di rischio, subito sotto il Patrimonio: un portafoglio per gli anni
+    di lavoro e uno per la pensione. Con un profilo rendimento e volatilità si
+    misurano sui prezzi degli strumenti; con «a piacere» li scrive l'utente."""
     st_tk = {'width': '92px', 'padding': '3px 6px', 'fontSize': '11px',
              'border': '1px solid #ccd9ee', 'borderRadius': '5px',
              'fontFamily': 'Inter, sans-serif'}
@@ -2316,14 +2331,21 @@ def _pannello_profilo():
     ], style={'display': 'flex', 'gap': '4px', 'alignItems': 'center',
               'marginBottom': '4px'}) for i in range(N_AUTONOMO)]
 
+    def campo(idc):
+        c = next(c for c in CAMPI if c[0] == idc)
+        return _campo(c[0], testo(c[1], NOMI_DEFAULT), c[2], c[3], c[4],
+                      testo(c[6], NOMI_DEFAULT))
+
+    st_radio = {'display': 'block', 'fontSize': '11.5px', 'color': '#333',
+                'marginBottom': '2px', 'cursor': 'pointer'}
     return html.Div([
+            html.Div('Mentre si lavora', className='pl-sottotit'),
             dcc.RadioItems(
                 id='pl-profilo', value='cauto',
                 options=[{'label': _etichetta_profilo(n, mix), 'value': k}
-                         for k, n, mix in PROFILI],
-                labelStyle={'display': 'block', 'fontSize': '11.5px', 'color': '#333',
-                            'marginBottom': '2px', 'cursor': 'pointer'},
-                inputStyle={'marginRight': '4px'}),
+                         for k, n, mix in PROFILI]
+                        + [{'label': ' ' + _A_PIACERE, 'value': 'mano'}],
+                labelStyle=st_radio, inputStyle={'marginRight': '4px'}),
             html.Div([
                 html.Div(_nota_standard(AZIONARIO, OBBLIG), id='pl-nota-standard',
                          style=nota_st),
@@ -2350,6 +2372,25 @@ def _pannello_profilo():
                                 'lineHeight': '1.45'}),
             ], id='pl-righe-autonomo', style={'display': 'none'}),
 
+            html.Div([campo('rendimento'), campo('volatilita')],
+                     style={'marginTop': '6px'}),
+            html.Div(id='pl-nota-acc', style=nota_st),
+
+            # Il portafoglio della pensione si sceglie come quello del lavoro: o un
+            # profilo, e allora i suoi numeri si MISURANO sui prezzi veri, o
+            # rendimento e volatilita' scritti a mano. Sono due portafogli diversi:
+            # chi vive di prelievi cambia davvero strumenti.
+            html.Div('In pensione', className='pl-sottotit', style={'marginTop': '12px'}),
+            dcc.RadioItems(
+                id='pl-profilo-dec', value='cauto',
+                options=[{'label': _etichetta_profilo(n, mix), 'value': k}
+                         for k, n, mix in PROFILI if mix]
+                        + [{'label': ' ' + _A_PIACERE, 'value': 'tasso'}],
+                labelStyle=st_radio, inputStyle={'marginRight': '4px'}),
+            html.Div([campo('rendimento_pens'), campo('volatilita_pens')],
+                     style={'marginTop': '6px'}),
+            html.Div(id='pl-nota-dec', style=nota_st),
+
             html.Div([
                 html.Label('Storia usata per le misure',
                            style={'fontSize': '11px', 'color': '#333', 'display': 'block',
@@ -2358,36 +2399,8 @@ def _pannello_profilo():
                              options=[{'label': f'{a} anni', 'value': a}
                                       for a in (3, 5, 10)],
                              style={'width': '110px', 'fontSize': '11px'}),
-            ], style={'margin': '8px 0 6px'}),
+            ], style={'margin': '12px 0 6px', 'borderTop': '1px solid #e2e8f0', 'paddingTop': '9px'}),
 
-            dcc.Checklist(
-                id='pl-usa-mercato', value=['si'],
-                options=[{'label': ' Usa rendimento e volatilità del profilo nel piano',
-                          'value': 'si'}],
-                labelStyle={'display': 'block', 'fontSize': '11px', 'color': '#333',
-                            'cursor': 'pointer'},
-                inputStyle={'marginRight': '4px'}),
-            html.Div('Togliendo la spunta il piano usa i valori scritti a mano nel '
-                     'gruppo Mercato, e il profilo resta solo una proiezione.',
-                     style={'fontSize': '10px', 'color': '#999', 'marginTop': '3px',
-                            'lineHeight': '1.45'}),
-
-            # Il portafoglio del decumulo si sceglie come quello dell'accumulo: o
-            # un profilo, e allora i suoi numeri si MISURANO sui prezzi veri, o un
-            # tasso scritto a mano. Sono due portafogli diversi, non due ipotesi
-            # sullo stesso: chi vive di prelievi cambia davvero strumenti.
-            html.Div([
-                html.Label('Portafoglio in fase di decumulo',
-                           style={'fontSize': '11px', 'color': '#333', 'display': 'block',
-                                  'marginBottom': '2px', 'fontWeight': '600'}),
-                dcc.Dropdown(id='pl-profilo-dec', value='cauto', clearable=False,
-                             options=[{'label': _etichetta_profilo(n, mix).strip(),
-                                       'value': k} for k, n, mix in PROFILI if mix]
-                                     + [{'label': 'Tasso a mano', 'value': 'tasso'}],
-                             style={'width': '200px', 'fontSize': '11px'}),
-                html.Div(id='pl-nota-dec', style=nota_st),
-            ], style={'margin': '10px 0 2px', 'borderTop': '1px solid #e2e8f0',
-                      'paddingTop': '9px'}),
     ])
 
 
@@ -2429,6 +2442,7 @@ def _campo_dest_risparmio():
 # Intestazioni dentro «Redditi, pensioni e spese»: redditi con le spese di quando si
 # lavora, pensioni con le spese in pensione (CAMPI e' gia' in quest'ordine).
 _SOTTOTITOLI = {'reddito_lui': 'Mentre si lavora', 'pens_lui': 'In pensione'}
+_TITOLO_GRUPPO['Rischio'] = 'Profilo di Rischio'
 
 
 def _pannello_parametri():
@@ -2436,8 +2450,9 @@ def _pannello_parametri():
     Rischio, poi un riquadro per ogni altro gruppo di CAMPI."""
     sezioni = [_sezione('Nucleo Familiare', _pannello_nucleo(), aperto=False)]
     for g in _ORDINE_GRUPPI:
-        if g == 'Mercato':
+        if g == 'Rischio':
             sezioni.append(_sezione('Profilo di Rischio', _pannello_profilo(), aperto=False))
+            continue
         campi = [c for c in CAMPI if c[5] == g]
         testa = [_campo_dest_risparmio()] if g == 'Risparmio' else []
         righe = []
@@ -2649,9 +2664,9 @@ def register_callbacks(app):
         Output('pl-rendimento_pens', 'value'),
         Output('pl-volatilita_pens', 'value'),
         Output('pl-nota-dec', 'children'),
+        Output('pl-nota-acc', 'children'),
         Input('pl-profilo', 'value'),
         Input('pl-storia', 'value'),
-        Input('pl-usa-mercato', 'value'),
         Input('pl-modifica-std', 'value'),
         Input('pl-tk-az', 'value'),
         Input('pl-tk-ob', 'value'),
@@ -2659,21 +2674,32 @@ def register_callbacks(app):
         Input({'type': 'pl-tk', 'index': ALL}, 'value'),
         Input({'type': 'pl-pk', 'index': ALL}, 'value'),
     )
-    def _mercato(profilo, storia, usa, modifica, tk_az, tk_ob, dec, tickers, pesi):
-        standard = profilo != 'autonomo'
+    def _mercato(profilo, storia, modifica, tk_az, tk_ob, dec, tickers, pesi):
+        mano     = profilo == 'mano'
+        standard = profilo not in ('autonomo', 'mano')
         libero   = bool(modifica)
         az = (tk_az or '').strip().upper() or AZIONARIO
         ob = (tk_ob or '').strip().upper() or OBBLIG
         if not libero:
             az, ob = AZIONARIO, OBBLIG
 
-        dati = statistiche(composizione(profilo, tickers, pesi, az, ob), storia or 10)
+        if mano:        # a piacere: niente da misurare, valgono i due campi
+            dati = {'ok': False, 'avvisi': [], 'anni': int(storia or 10), 'dettaglio': []}
+        else:
+            dati = statistiche(composizione(profilo, tickers, pesi, az, ob), storia or 10)
         dati['profilo'] = profilo
         dati['standard_modificato'] = standard and (az, ob) != (AZIONARIO, OBBLIG)
-        applica = bool(usa) and bool(dati.get('ok'))
+        applica = bool(dati.get('ok'))
         dati['applicato'] = applica
+        if mano:
+            nota_acc = 'Scrivi tu rendimento e volatilità degli anni di lavoro.'
+        elif applica:
+            nota_acc = (f'Misurati sul profilo {NOME_PROFILO.get(profilo, "")}. Puoi '
+                        f'correggerli; per sceglierli tu usa «{_A_PIACERE}».')
+        else:
+            nota_acc = 'Profilo non misurabile ora: restano i due valori scritti.'
 
-        st_auto = {'display': 'block' if not standard else 'none'}
+        st_auto = {'display': 'block' if profilo == 'autonomo' else 'none'}
         st_bloc = {'margin': '4px 0 6px', 'display': 'block' if standard else 'none'}
         st_righe = {'display': 'block' if libero else 'none'}
         # Tolta la spunta i due campi tornano a vista ai ticker di serie: se
@@ -2682,10 +2708,9 @@ def register_callbacks(app):
         v_az = no_update if libero or (tk_az or '').strip().upper() == AZIONARIO else AZIONARIO
         v_ob = no_update if libero or (tk_ob or '').strip().upper() == OBBLIG else OBBLIG
 
-        # I due campi del gruppo Mercato si riempiono da soli e restano
-        # modificabili: la modifica a mano dura fino al prossimo cambio di
-        # profilo. Senza spunta non si toccano (no_update), altrimenti ogni
-        # ricalcolo cancellerebbe il valore scritto dall'utente.
+        # Rendimento e volatilità degli anni di lavoro si riempiono da soli e
+        # restano modificabili: la modifica a mano dura fino al prossimo cambio
+        # di profilo. Con «a piacere» non si toccano (no_update).
         rend = round(dati['mu'] * 100, 2) if applica else no_update
         vol  = round(dati['sd'] * 100, 2) if applica else no_update
 
@@ -2697,11 +2722,7 @@ def register_callbacks(app):
         rend_dec = vol_dec = no_update
         dati['decumulo'] = None
         if dec == 'tasso':
-            nota_dec = ('Valgono i valori scritti a mano in «Rendimento in decumulo» '
-                        'e «Volatilità in decumulo», qui sotto nel gruppo Mercato.')
-        elif not applica:
-            nota_dec = (f'Profilo {nome_dec}: si misura quando la spunta «usa nel piano» '
-                        'è attiva. Ora valgono i due valori scritti a mano.')
+            nota_dec = 'Scrivi tu rendimento e volatilità degli anni di pensione.'
         else:
             d2 = statistiche(composizione(dec, [], [], az, ob), storia or 10)
             if d2.get('ok'):
@@ -2709,17 +2730,13 @@ def register_callbacks(app):
                 vol_dec  = round(d2['sd'] * 100, 2)
                 dati['decumulo'] = {'profilo': dec, 'nome': nome_dec,
                                     'mu': d2['mu'], 'sd': d2['sd']}
-                nota_dec = ('Profilo {}: rendimento {} e volatilità {}, misurati sugli '
-                            'stessi prezzi dell’accumulo.').format(
-                                nome_dec,
-                                f'{rend_dec:.2f}%'.replace('.', ','),
-                                f'{vol_dec:.2f}%'.replace('.', ','))
+                nota_dec = f'Misurati sul profilo {nome_dec}. Puoi correggerli.'
             else:
                 nota_dec = (f'Profilo {nome_dec} non misurabile ora: restano i due valori '
                             'scritti a mano.')
 
         return (dati, st_auto, st_bloc, st_righe, _nota_standard(az, ob),
-                v_az, v_ob, rend, vol, rend_dec, vol_dec, nota_dec)
+                v_az, v_ob, rend, vol, rend_dec, vol_dec, nota_dec, nota_acc)
 
     # ── Il calcolo ──────────────────────────────────────────────────────────
     @app.callback(
@@ -2810,7 +2827,16 @@ def register_callbacks(app):
         # vita intera del capitale — accumulo e poi decumulo fino all'eta' del
         # piano — e solo dopo il portafoglio da solo e la relazione in prosa.
         perc_graf, perc_dett = _blocco_percorso(p, prof, mercato, nomi)
-        proi_graf, proi_dett = _blocco_proiezione(p, mercato)
+        dati_proi = mercato
+        if (mercato or {}).get('profilo') == 'mano':
+            # A piacere: il cono si disegna sui due valori scritti dall'utente.
+            mu_m, sd_m = p['rendimento'] / 100, p['volatilita'] / 100
+            vm, cm = var_modello(mu_m, sd_m)
+            dati_proi = {'ok': True, 'profilo': 'mano', 'manuale': True, 'mu': mu_m,
+                         'sd': sd_m, 'var_modello': vm, 'cvar_modello': cm,
+                         'cagr': (1 + mu_m) / math.sqrt(1 + (sd_m / (1 + mu_m)) ** 2) - 1,
+                         'var': None, 'dettaglio': [], 'avvisi': []}
+        proi_graf, proi_dett = _blocco_proiezione(p, dati_proi)
         sotto_ventaglio = ('Dal patrimonio di oggi fino ai ' f"{p['orizzonte']:.0f}" ' anni, con '
                            'versamenti, spese, pensioni e imposte. In euro di oggi.'
                            + (f" · Accumulo al {p['rendimento']:.2f}% per "
