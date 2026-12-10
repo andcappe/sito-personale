@@ -139,8 +139,8 @@ CAMPI = [
      'Dalla stima dell’estratto conto INPS.', 'lei'),
     ('eta_pens_lei', 'Decorrenza pensione {lei}',    67,   1, 'anni', 'Redditi e spese', '', 'lei'),
     ('spesa_ridotta','Spese annue in pensione', None, 500, '€/anno', 'Redditi e spese',
-     'Si tolgono dalla pensione dall’anno in cui si smette di lavorare, al posto delle spese '
-     'di quando si lavora. Vuoto = uguali a quelle di quando si lavora. Le spese dei figli e '
+     'Si tolgono dalla pensione dall’anno della decorrenza, al posto delle spese '
+     'di quando si lavora (con due adulti, dalla pensione dell’ultimo). Vuoto = uguali a quelle di quando si lavora. Le spese dei figli e '
      'degli altri a carico continuano a parte.', ''),
 
     ('stop_lui',     '{lui} smette di lavorare a',     67,   1, 'anni', 'Uscita dal lavoro', '', ''),
@@ -708,11 +708,16 @@ def profilo(p, scenario, comp):
                         f"smesso di lavorare ({p[f'stop_{k}']:.0f} anni).")
 
     # ── Spesa ───────────────────────────────────────────────────────────────
-    # Si riduce quando ha smesso di lavorare l'ultimo degli adulti.
+    # Spese di lavoro fino alla pensione, poi le spese in pensione: cambiano quando
+    # e' in pensione l'ultimo degli adulti (scelta dell'utente: la decorrenza della
+    # pensione, non l'uscita dal lavoro, da' piu' controllo).
     uscite = [p['stop_lui'] - p['eta_lui']]
     if ha_lei:
         uscite.append(p['stop_lei'] - p['eta_lei'])
-    spesa = np.where(anni >= max(uscite), p['spesa_ridotta'], p['spesa']).astype(float)
+    pensioni_da = [p['eta_pens_lui'] - p['eta_lui']]
+    if ha_lei:
+        pensioni_da.append(p['eta_pens_lei'] - p['eta_lei'])
+    spesa = np.where(anni >= max(pensioni_da), p['spesa_ridotta'], p['spesa']).astype(float)
 
     if tutti_morti:
         reddito = np.where(anni >= ev, 0.0, reddito)
@@ -1565,8 +1570,8 @@ def _frase_fasi(p, comp, nomi):
         testo += (', con lo stesso portafoglio: non è ipotizzato alcuno spostamento '
                   'su strumenti più prudenti. ')
     if p['spesa_ridotta'] != p['spesa']:
-        testo += ('Da quell’anno la spesa scende a ' + _eur(p['spesa_ridotta'])
-                  + ' l’anno e il capitale viene venduto per coprire la differenza '
+        testo += ('Dalla pensione la spesa passa a ' + _eur(p['spesa_ridotta'])
+                  + ' l’anno. Il capitale viene venduto per coprire la differenza '
                     'fra spesa e pensioni, pagando l’imposta sulla plusvalenza a '
                     'ogni prelievo.')
     else:
@@ -1654,10 +1659,10 @@ def relazione(p, comp, nomi, scenario, ris, righe, marg, soglia, offsets, curve,
                 f"di contributi e {_eur(sum(c['spesa'] for c in p.get('_conviventi', [])))} di spesa)"
                 if p.get('_conviventi') else '')
              + ": ne risulta un risparmio di ", (_eur(risparmio) + ' al mese', True),
-             '. Dopo l’uscita dal lavoro la spesa è ipotizzata a '
+             '. Dalla pensione la spesa è ipotizzata a '
              f"{_eur(p['spesa_ridotta'])} l’anno."
              if p['spesa_ridotta'] != p['spesa'] else
-             '. La spesa è ipotizzata invariata anche dopo l’uscita dal lavoro.'),
+             '. La spesa è ipotizzata invariata anche in pensione.'),
         _par(_frase_pensione(p, ris_pens, nomi, comp) + ' ' + _frase_risparmio(p)),
         _par(_frase_fasi(p, comp, nomi)),
     ] + _righe_portafoglio(mercato)))
