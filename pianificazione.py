@@ -121,18 +121,27 @@ CAMPI = [
     ('patr_figlio',  'Patrimonio finanziario {figlio}', 0, 1000, '€', 'Patrimonio', '', 'figlio'),
     ('carico_figlio','Costo di carico {figlio}',      0, 1000, '€', 'Patrimonio', '', 'figlio'),
 
-    ('reddito_lui',  'Reddito netto {lui}',           0,  500, '€/anno', 'Redditi e spese', '', ''),
-    ('reddito_lei',  'Reddito netto {lei}',           0,  500, '€/anno', 'Redditi e spese', '', 'lei'),
+    # Un solo riquadro per cio' che entra e cio' che esce, prima e dopo la pensione:
+    # la differenza e' il risparmio dell'anno.
+    ('reddito_lui',  'Reddito netto da lavoro {lui}', 0, 500, '€/anno', 'Redditi e spese', '', ''),
+    ('reddito_lei',  'Reddito netto da lavoro {lei}', 0, 500, '€/anno', 'Redditi e spese', '', 'lei'),
+    ('pens_lui',     'Pensione netta {lui}',          0,  500, '€/anno', 'Redditi e spese',
+     'Dalla stima dell’estratto conto INPS.', ''),
+    ('eta_pens_lui', 'Decorrenza pensione {lui}',    67,   1, 'anni', 'Redditi e spese', '', ''),
+    ('pens_lei',     'Pensione netta {lei}',          0,  500, '€/anno', 'Redditi e spese',
+     'Dalla stima dell’estratto conto INPS.', 'lei'),
+    ('eta_pens_lei', 'Decorrenza pensione {lei}',    67,   1, 'anni', 'Redditi e spese', '', 'lei'),
     ('spesa',        'Spese comuni del nucleo',       0,  500, '€/anno', 'Redditi e spese',
      'Casa, utenze, auto, spesa alimentare: ciò che non è di una persona sola.', ''),
     ('spesa_lui',    'Spese previste per {lui}',      0,  500, '€/anno', 'Redditi e spese', '', ''),
     ('spesa_lei',    'Spese previste per {lei}',      0,  500, '€/anno', 'Redditi e spese', '', 'lei'),
     ('spesa_figlio', 'Spese previste per {figlio}',   0,  500, '€/anno', 'Redditi e spese',
      'Valgono fino all’età in cui {figlio} è autonomo (sezione Scenari avversi).', 'figlio'),
-    ('spesa_ridotta','Spesa dopo l’uscita dal lavoro', None, 500, '€/anno', 'Redditi e spese',
+    ('spesa_ridotta','Spese in pensione', None, 500, '€/anno', 'Redditi e spese',
      'Spese comuni e degli adulti dall’anno in cui ha smesso di lavorare l’ultimo di loro '
      '(quelle dei figli e degli altri a carico continuano a parte). Lasciata vuota resta '
-     'uguale alla somma di queste spese: nessun taglio.', ''),
+     'uguale alla somma delle spese qui sopra: nessun taglio. Redditi (poi pensioni) meno '
+     'spese = risparmio dell’anno.', ''),
 
     ('stop_lui',     '{lui} smette di lavorare a',     67,   1, 'anni', 'Uscita dal lavoro', '', ''),
     ('stop_lei',     '{lei} smette di lavorare a',     67,   1, 'anni', 'Uscita dal lavoro', '', 'lei'),
@@ -141,16 +150,6 @@ CAMPI = [
      'Lasciando 0% la riduzione non ha effetto: è così che si modella l’uscita graduale.', ''),
     ('pt_eta_lei',   '{lei} passa a orario ridotto a', 67,   1, 'anni', 'Uscita dal lavoro', '', 'lei'),
     ('pt_rid_lei',   'Riduzione orario {lei}',          0,   5, '%',    'Uscita dal lavoro', '', 'lei'),
-
-    ('pens_lui',     'Pensione netta {lui}',          0,  500, '€/anno', 'Previdenza',
-     'Dalla stima dell’estratto conto INPS.', ''),
-    ('pens_lei',     'Pensione netta {lei}',          0,  500, '€/anno', 'Previdenza',
-     'Dalla stima dell’estratto conto INPS.', 'lei'),
-    ('eta_pens_lui', 'Decorrenza pensione {lui}',    67,   1, 'anni', 'Previdenza', '', ''),
-    ('eta_pens_lei', 'Decorrenza pensione {lei}',    67,   1, 'anni', 'Previdenza', '', 'lei'),
-    ('reversibilita','Aliquota di reversibilità',    60,   5, '%',    'Previdenza',
-     'Coniuge con figlio a carico: 60% (80% con un figlio minore, da verificare caso per caso).',
-     'lei'),
 
     ('rendimento',   'Rendimento nominale atteso',  7.0, 0.25, '%/anno', 'Mercato',
      'Lo riempie il profilo di investimento, se la spunta «usa nel piano» è attiva. '
@@ -166,14 +165,9 @@ CAMPI = [
      'Il cambio di fase scatta nello stesso anno in cui parte la spesa ridotta.', ''),
     ('inflazione',   'Inflazione',                  2.0, 0.25, '%/anno', 'Mercato', '', ''),
 
-    ('quota_risp',   'Quota del risparmio investita nel portafoglio', 100, 5, '%', 'Risparmio',
-     'Il risparmio è ciò che avanza ogni anno: redditi (poi pensioni) meno spese. Questa '
-     'quota va nel portafoglio del profilo di rischio; il resto si accumula in liquidità '
-     '(conto deposito), da cui si preleva per prima quando le spese superano le entrate. '
-     '100% = tutto investito.', ''),
-    ('rend_liq',     'Rendimento della liquidità',   2.0, 0.25, '%/anno lordo', 'Risparmio',
-     'Conto deposito o conto corrente remunerato: interessi tassati al 26%, senza rischio '
-     'di mercato. Sotto l’inflazione la liquidità perde potere d’acquisto.', ''),
+    ('rend_liq',     'Rendimento del conto deposito', 2.0, 0.25, '%/anno lordo', 'Risparmio',
+     'Vale solo se il risparmio va sul conto deposito: interessi tassati al 26%, senza '
+     'rischio di mercato. Sotto l’inflazione perde comunque potere d’acquisto.', ''),
 
     ('tassa',        'Imposta su plusvalenze',     26.0, 0.5,  '%', 'Fisco', '', ''),
     ('bollo',        'Imposta di bollo dossier',   0.20, 0.05, '%/anno', 'Fisco', '', ''),
@@ -185,6 +179,9 @@ CAMPI = [
 
     ('anno_evento',  'L’evento avverso accade fra',    1,   1, 'anni', 'Scenari avversi',
      'Impostato a 1 è l’ipotesi peggiore: colpisce prima che il capitale sia cresciuto.', ''),
+    ('reversibilita','Aliquota di reversibilità',    60,   5, '%',    'Scenari avversi',
+     'Coniuge con figlio a carico: 60% (80% con un figlio minore, da verificare caso per caso).',
+     'lei'),
     ('fatt_superstite', 'Spesa dopo la perdita del coniuge', 75, 5, '% della spesa',
      'Scenari avversi', '', 'lei'),
     ('fatt_figlio',  'Spesa di {figlio} rimasto solo', 50,   5, '% della spesa',
@@ -206,8 +203,8 @@ CAMPI = [
 # spese (da cui nasce il risparmio), lavoro e pensioni, come si investe il
 # risparmio, e solo dopo mercato, fisco e obiettivi.
 # Il profilo di rischio si incastra prima di «Mercato» perche' ne riempie i campi.
-_ORDINE_GRUPPI = ['Famiglia', 'Patrimonio', 'Redditi e spese', 'Uscita dal lavoro',
-                  'Previdenza', 'Risparmio', 'Mercato', 'Fisco', 'Obiettivi',
+_ORDINE_GRUPPI = ['Famiglia', 'Patrimonio', 'Redditi e spese', 'Risparmio',
+                  'Uscita dal lavoro', 'Mercato', 'Fisco', 'Obiettivi',
                   'Scenari avversi']
 
 
@@ -249,6 +246,17 @@ PROFILI = [
 PESI_PROFILO = {k: v for k, _, v in PROFILI}
 NOME_PROFILO = {k: n for k, n, _ in PROFILI}
 N_AUTONOMO   = 5                    # righe ticker/percentuale della scelta autonoma
+
+# Dove va il risparmio dell'anno (redditi o pensioni meno spese). Fermo = non si
+# rivaluta: in euro di oggi perde l'inflazione. Il conto deposito rende rend_liq
+# netto; un profilo rende come i suoi due strumenti, misurati sui prezzi veri.
+DEST_RISPARMIO = ([('fermo', 'Non investito (conto corrente, non si rivaluta)'),
+                   ('deposito', 'Conto deposito')]
+                  + [(k, f'Investito nel profilo {n}') for k, n, _ in PROFILI if k != 'autonomo'])
+# Ripiego se i prezzi non si scaricano: ordini di grandezza, non misure.
+_RISP_RIPIEGO = {'cauto': (0.030, 0.050), 'prudente': (0.040, 0.075), 'moderato': (0.050, 0.100),
+                 'attivo': (0.060, 0.130), 'dinamico': (0.070, 0.160)}
+_RISP_CACHE = {}                    # profilo -> (istante, mu, sd, misurato)
 
 GIORNI_ANNO = 252.0
 _ALFA = 0.05                        # coda del VaR: il 5% dei casi peggiori
@@ -792,11 +800,58 @@ def _rendimenti(p, n, T, seme, anno_pens=None):
         k = int(np.clip(anno_pens, 0, T))
         mu[k:] = p['rendimento_pens'] / 100
         sd[k:] = p['volatilita_pens'] / 100
+    return _lognormali(mu, sd, _normali(n, T, seme))
+
+
+def _normali(n, T, seme):
+    return np.random.default_rng(seme).standard_normal((T, n))
+
+
+def _lognormali(mu, sd, Z):
+    """Rendimenti lognormali con media e deviazione standard aritmetiche mu, sd
+    (scalari o vettori di lunghezza T) dalle normali standard Z (T, n)."""
+    T = Z.shape[0]
+    mu = np.broadcast_to(np.asarray(mu, dtype=float), (T,))
+    sd = np.broadcast_to(np.asarray(sd, dtype=float), (T,))
     var_log = np.log1p((sd ** 2) / ((1 + mu) ** 2))
-    sd_log  = np.sqrt(var_log)
-    mu_log  = np.log1p(mu) - var_log / 2
-    rng = np.random.default_rng(seme)
-    return np.exp(rng.normal(mu_log[:, None], sd_log[:, None], size=(T, n))) - 1.0
+    return np.exp((np.log1p(mu) - var_log / 2)[:, None] + np.sqrt(var_log)[:, None] * Z) - 1.0
+
+
+def rendimento_risparmio(dest):
+    """(mu, sd, misurato) annui del profilo in cui si investe il risparmio: misurati
+    con `statistiche` sui due strumenti standard (cache 12 ore), altrimenti il
+    ripiego. Per «fermo» e «deposito» non serve: li gestisce `simula`."""
+    if dest not in _RISP_RIPIEGO:
+        return 0.0, 0.0, True
+    c = _RISP_CACHE.get(dest)
+    if c and time.time() - c[0] < _MERC_TTL:
+        return c[1], c[2], c[3]
+    try:
+        st = statistiche(composizione(dest, None, None))
+    except Exception as e:
+        print(f'[pianificazione] profilo del risparmio {dest} non misurato: {e}')
+        st = {'ok': False}
+    if st.get('ok'):
+        val = (time.time(), float(st['mu']), float(st['sd']), True)
+    else:
+        val = (time.time() - _MERC_TTL + _MERC_ERR_TTL, *_RISP_RIPIEGO[dest], False)
+    _RISP_CACHE[dest] = val
+    return val[1], val[2], val[3]
+
+
+def _preleva(V, C, netto, tau):
+    """Vende da un salvadanaio (valore V, costo di carico C) quanto serve per avere
+    `netto` dopo l'imposta sulla plusvalenza. → (V, C, netto ancora mancante)."""
+    attivo = V > 0
+    g = np.zeros_like(V)
+    np.divide(V - C, V, out=g, where=attivo)
+    g = np.clip(g, 0.0, 1.0)                  # in perdita non si paga imposta
+    lordo = netto / (1 - g * tau)
+    venduto = np.minimum(lordo, np.maximum(V, 0.0))
+    quota_c = np.zeros_like(V)
+    np.divide(venduto * C, V, out=quota_c, where=attivo)
+    return (np.maximum(V - venduto, 0.0), np.maximum(C - quota_c, 0.0),
+            np.maximum(netto - venduto * (1 - g * tau), 0.0))
 
 
 def simula(p, prof, n=None, seme=SEME):
@@ -806,15 +861,30 @@ def simula(p, prof, n=None, seme=SEME):
     infl  = p['inflazione'] / 100
     tau   = p['tassa'] / 100
     bollo = p['bollo'] / 100
-    R = _rendimenti(p, n, T, seme, prof.get('anno_pens'))
+    Z = _normali(n, T, seme)
+    mu = np.full(T, p['rendimento'] / 100)
+    sd = np.full(T, p['volatilita'] / 100)
+    if prof.get('anno_pens') is not None:
+        k = int(np.clip(prof['anno_pens'], 0, T))
+        mu[k:] = p['rendimento_pens'] / 100
+        sd[k:] = p['volatilita_pens'] / 100
+    R = _lognormali(mu, sd, Z)
 
     W = np.full(n, float(p['patrimonio']))
     B = np.full(n, float(p['carico']))
-    # Liquidita': la parte del risparmio non investita (quota_risp < 100%). Rende
-    # rend_liq al netto dell'imposta sugli interessi e copre per prima i deficit.
-    L = np.zeros(n)
-    quota = min(max(float(p.get('quota_risp', 100)) / 100, 0.0), 1.0)
-    r_liq = float(p.get('rend_liq', 0)) / 100 * (1 - tau)
+    # Il risparmio dell'anno va in un salvadanaio a parte (S, costo di carico SB),
+    # che non si mescola col patrimonio e copre per primo i disavanzi. Fermo non
+    # rende nulla; il conto deposito rende rend_liq netto; un profilo rende come i
+    # suoi strumenti, con le STESSE estrazioni del patrimonio (Z): sono le stesse
+    # due classi di attivo, e due sorteggi indipendenti si compenserebbero a vicenda.
+    dest = p.get('dest_risp') or 'fermo'
+    S = np.zeros(n)
+    SB = np.zeros(n)
+    if dest in _RISP_RIPIEGO:
+        RS = _lognormali(p.get('_mu_risp', 0.0), p.get('_sd_risp', 0.0), Z)
+    else:
+        r_dep = float(p.get('rend_liq', 0)) / 100 * (1 - tau) if dest == 'deposito' else 0.0
+        RS = np.full((T, n), r_dep)
     fallito = np.zeros(n, dtype=bool)
     traccia = np.zeros((T + 1, n))
     traccia[0] = W
@@ -825,34 +895,25 @@ def simula(p, prof, n=None, seme=SEME):
         flusso = float(prof['reddito'][t] - prof['spesa'][t]) * fatt
 
         if flusso >= 0:
-            # Si compra: sale il valore e sale anche il costo di carico.
-            investito = flusso * quota
-            W = W + investito
-            B = B + investito
-            L = L + (flusso - investito)
+            S = S + flusso
+            SB = SB + flusso
         else:
-            dalla_liq = np.minimum(L, -flusso)
-            L = L - dalla_liq
-            netto_serve = -flusso - dalla_liq
-            attivo = W > 0
-            g = np.zeros(n)
-            np.divide(W - B, W, out=g, where=attivo)
-            g = np.clip(g, 0.0, 1.0)          # in perdita non si paga imposta
-            lordo = netto_serve / (1 - g * tau)
-            ko = lordo > W + 1e-6
+            S, SB, manca = _preleva(S, SB, np.full(n, -flusso), tau)
+            W, B, manca = _preleva(W, B, manca, tau)
+            ko = manca > 1e-6
             anno_ko = np.where(ko & ~fallito, t, anno_ko)
             fallito |= ko
-            venduto = np.minimum(lordo, np.maximum(W, 0.0))
-            quota_b = np.zeros(n)
-            np.divide(venduto * B, W, out=quota_b, where=attivo)
-            W = np.maximum(W - venduto, 0.0)
-            B = np.maximum(B - quota_b, 0.0)
 
         W = W * (1 + R[t])
         W = W * (1 - bollo)
         W = np.where(fallito, 0.0, np.maximum(W, 0.0))
-        L = np.where(fallito, 0.0, L * (1 + r_liq))
-        traccia[t + 1] = W + L
+        S = S * (1 + RS[t])
+        if dest in _RISP_RIPIEGO:
+            S = S * (1 - bollo)               # dossier titoli: stesso bollo del patrimonio
+        else:
+            SB = S                            # interessi gia' tassati: nessuna plusvalenza
+        S = np.where(fallito, 0.0, np.maximum(S, 0.0))
+        traccia[t + 1] = W + S
 
     deflat = (1 + infl) ** np.arange(T + 1)
     traccia_reale = traccia / deflat[:, None]
@@ -1173,16 +1234,21 @@ def risparmio_in_pensione(p, prof, comp):
 
 def _frase_risparmio(p):
     """Dove va il risparmio, a parole."""
-    q = min(max(p.get('quota_risp', 100), 0), 100)
-    liq = f"{p.get('rend_liq', 0):.2f}".replace('.', ',')
-    if q >= 100:
-        return 'Ogni euro risparmiato va nel portafoglio del profilo di rischio.'
-    if q <= 0:
-        return (f'Il risparmio resta tutto in liquidità al {liq}% lordo e il portafoglio '
-                'non riceve nuovi versamenti.')
-    return (f'Del risparmio il {q:.0f}% va nel portafoglio del profilo di rischio e il '
-            f'{100 - q:.0f}% in liquidità al {liq}% lordo, da cui si preleva per prima '
-            'quando le spese superano le entrate.')
+    dest = p.get('dest_risp') or 'fermo'
+    base = ('Il risparmio di ogni anno (redditi, poi pensioni, meno spese) si tiene a parte '
+            'dal patrimonio e copre per primo gli anni in cui le spese superano le entrate. ')
+    if dest == 'deposito':
+        liq = f"{p.get('rend_liq', 0):.2f}".replace('.', ',')
+        return base + f'Va su un conto deposito al {liq}% lordo, interessi tassati al 26%.'
+    if dest in _RISP_RIPIEGO:
+        fonte = ('misurati sui prezzi degli ultimi dieci anni' if p.get('_risp_misurato', True)
+                 else 'stimati: i prezzi non erano disponibili')
+        mu = f'{p.get("_mu_risp", 0) * 100:.1f}'.replace('.', ',')
+        sd = f'{p.get("_sd_risp", 0) * 100:.1f}'.replace('.', ',')
+        return base + (f'È investito nel profilo {NOME_PROFILO[dest]}: rendimento {mu}% e '
+                       f'volatilità {sd}% annui ({fonte}).')
+    return base + ('Non è investito: resta sul conto corrente e non si rivaluta, quindi in euro '
+                   'di oggi perde ogni anno l’inflazione.')
 
 
 def _frase_fasi(p, comp, nomi):
@@ -2034,10 +2100,27 @@ def _sezione(titolo, corpo, aperto=True):
 
 # Titoli delle sezioni dei parametri (i gruppi di CAMPI tengono il nome interno).
 _TITOLO_GRUPPO = {'Famiglia': 'Famiglia', 'Patrimonio': 'Patrimonio', 'Mercato': 'Mercato',
-                  'Fisco': 'Fisco', 'Redditi e spese': 'Redditi e spese',
+                  'Fisco': 'Fisco', 'Redditi e spese': 'Redditi, pensioni e spese',
                   'Uscita dal lavoro': 'Uscita dal lavoro', 'Previdenza': 'Previdenza',
                   'Risparmio': 'Come investire il risparmio',
                   'Obiettivi': 'Obiettivi', 'Scenari avversi': 'Scenari avversi'}
+
+
+def _campo_dest_risparmio():
+    """Dove va il risparmio: fermo, conto deposito o uno dei cinque profili."""
+    return html.Div([
+        html.Label('Dove va il risparmio', style={'fontSize': '11px', 'color': '#333',
+                                                   'display': 'block', 'marginBottom': '2px'}),
+        dcc.Dropdown(id='pl-dest_risp', value='fermo', clearable=False, searchable=False,
+                     options=[{'label': n, 'value': k} for k, n in DEST_RISPARMIO],
+                     style={'fontSize': '12px', 'maxWidth': '260px'}),
+        html.Div('Il risparmio è ciò che avanza ogni anno dai redditi, poi dalle pensioni, '
+                 'tolte le spese. Resta separato dal patrimonio e copre per primo gli anni in '
+                 'disavanzo. Non investito non si rivaluta; sul conto deposito rende il tasso '
+                 'qui sotto; in un profilo rende come i suoi strumenti (misurati sui prezzi veri).',
+                 style={'fontSize': '10px', 'color': '#999', 'marginTop': '2px',
+                        'maxWidth': '230px'}),
+    ], style={'marginBottom': '9px'})
 
 
 def _pannello_parametri():
@@ -2048,9 +2131,10 @@ def _pannello_parametri():
         if g == 'Mercato':
             sezioni.append(_sezione('Profilo di Rischio', _pannello_profilo(), aperto=False))
         campi = [c for c in CAMPI if c[5] == g]
+        testa = [_campo_dest_risparmio()] if g == 'Risparmio' else []
         sezioni.append(_sezione(_TITOLO_GRUPPO.get(g, g), html.Div(
-            [_campo(c[0], testo(c[1], NOMI_DEFAULT), c[2], c[3], c[4],
-                    testo(c[6], NOMI_DEFAULT)) for c in campi],
+            testa + [_campo(c[0], testo(c[1], NOMI_DEFAULT), c[2], c[3], c[4],
+                            testo(c[6], NOMI_DEFAULT)) for c in campi],
             className='pl-campi'), aperto=False))
     return html.Div(sezioni, className='pl-colonna-par')
 
@@ -2086,7 +2170,9 @@ def _metodo():
                                     'ha inserito.'),
         ('Risparmio', 'Non è un dato di ingresso: è reddito meno spesa. Così i tre numeri '
                       'non possono contraddirsi e smettere di lavorare azzera il risparmio '
-                      'da sé.'),
+                      'da sé. Si accumula a parte dal patrimonio e copre per primo i '
+                      'disavanzi; si rivaluta solo se va su un conto deposito o in un '
+                      'profilo (con le stesse estrazioni del patrimonio, non indipendenti).'),
         ('Disinvestimenti', 'Per incassare un netto si vende il lordo che, tolta l’imposta '
                             'sulla plusvalenza latente, lascia quel netto. Costo di carico '
                             'medio (la norma italiana userebbe il LIFO: differenza modesta '
@@ -2331,6 +2417,7 @@ def register_callbacks(app):
         Input('pl-nome_lei', 'value'),
         Input('pl-nome_figlio', 'value'),
         Input('pl-mercato', 'data'),
+        Input('pl-dest_risp', 'value'),
         Input('pl-conv-quanti', 'value'),
         *[Input(f'pl-conv{i}-{k}', 'value') for i in range(1, MAX_CONVIVENTI + 1)
           for k in ['nome'] + [c[0] for c in CAMPI_CONVIVENTE]],
@@ -2339,7 +2426,7 @@ def register_callbacks(app):
           for k in ['nome'] + [c[0] for c in CAMPI_FIGLIO_EXTRA]],
         *[Input(f'pl-{c[0]}', 'value') for c in CAMPI],
     )
-    def _calcola(scenario, comp, n_lui, n_lei, n_figlio, mercato, quanti, *valori):
+    def _calcola(scenario, comp, n_lui, n_lei, n_figlio, mercato, dest_risp, quanti, *valori):
         comp = comp or []
         nomi = nomi_da(n_lui, n_lei, n_figlio)
         per_conv = 1 + len(CAMPI_CONVIVENTE)
@@ -2355,6 +2442,8 @@ def register_callbacks(app):
         p = {c[0]: (c[2] if v is None else float(v)) for c, v in zip(CAMPI, valori)}
         p['simulazioni'] = int(max(200, min(20000, p['simulazioni'])))
         p['_nomi'] = nomi
+        p['dest_risp'] = dest_risp if dest_risp in dict(DEST_RISPARMIO) else 'fermo'
+        p['_mu_risp'], p['_sd_risp'], p['_risp_misurato'] = rendimento_risparmio(p['dest_risp'])
         p['_conviventi'] = (conviventi_da(grezzi_conv, quanti) if 'altri' in comp else [])
         p['_figli'] = (righe_da(grezzi_fig, (quanti_fig or 1) - 1, CAMPI_FIGLIO_EXTRA, 'Figlio', 2)
                        if 'figlio' in comp else [])
@@ -2374,8 +2463,8 @@ def register_callbacks(app):
         redditi = p['reddito_lui'] + (p['reddito_lei'] if ha_lei else 0)
         risparmio = (redditi - p['spesa'] + saldo_conviventi(p)) / 12
         ris_pens = risparmio_in_pensione(p, prof, comp)
-        quota_txt = (f" · {p['quota_risp']:.0f}% investito"
-                     if p['quota_risp'] < 100 else ' · tutto investito')
+        quota_txt = ' · ' + {'fermo': 'non investito', 'deposito': 'su conto deposito'}.get(
+            p['dest_risp'], f"profilo {NOME_PROFILO.get(p['dest_risp'], '')}")
         chiave = 'entrambi' if ha_lei else 'solo'
         primo = prima_uscita(offsets, curve[chiave], soglia)
 
