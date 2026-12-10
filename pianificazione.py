@@ -1408,6 +1408,15 @@ def descrizione_nucleo(p, comp, nomi):
 # ─────────────────────────────────────────────────────────────────────────────
 # Grafici
 # ─────────────────────────────────────────────────────────────────────────────
+def _bordi_fasce(fig, x, pc, quali):
+    """Valore dei bordi delle fasce al passaggio del mouse (linee invisibili,
+    in ordine dall'alto: con hovermode 'x unified' si leggono tutti insieme)."""
+    for q in quali:
+        fig.add_trace(go.Scatter(x=x, y=pc[q], mode='lines', line={'width': 0},
+                                 showlegend=False, name=f'{q}° percentile',
+                                 hovertemplate=f'{q}° percentile: %{{y:,.0f}} €<extra></extra>'))
+
+
 def _fig_ventaglio(p, ris, nomi):
     """Ventaglio dei percentili del patrimonio, in euro di oggi."""
     tr = ris['traccia']
@@ -1420,9 +1429,11 @@ def _fig_ventaglio(p, ris, nomi):
                                  hoverinfo='skip'))
         fig.add_trace(go.Scatter(x=x, y=pc[lo], fill='tonexty', fillcolor=col,
                                  line={'width': 0}, name=nome, hoverinfo='skip'))
+    _bordi_fasce(fig, x, pc, (95, 75))
     fig.add_trace(go.Scatter(x=x, y=pc[50], line={'color': BLU, 'width': 2.5},
                              name='Mediana',
-                             hovertemplate='Età %{x}<br>%{y:,.0f} €<extra></extra>'))
+                             hovertemplate='Mediana: %{y:,.0f} €<extra></extra>'))
+    _bordi_fasce(fig, x, pc, (25, 5))
     fig.add_hline(y=p['eredita'], line={'color': VERDE, 'width': 1.5, 'dash': 'dot'},
                   annotation_text=f"Eredità obiettivo {_eur(p['eredita'])}",
                   annotation_font={'size': 10, 'color': VERDE})
@@ -1905,13 +1916,15 @@ def _fig_cono(v0, t, q, nome):
                                  hoverinfo='skip'))
         fig.add_trace(go.Scatter(x=t, y=q[lo], fill='tonexty', fillcolor=col,
                                  line={'width': 0}, name=etichetta, hoverinfo='skip'))
+    _bordi_fasce(fig, t, q, (95, 75))
     fig.add_trace(go.Scatter(x=t, y=q[50], line={'color': BLU, 'width': 2.5},
                              name='Mediana',
-                             hovertemplate='Fra %{x:.0f} anni<br>%{y:,.0f} €<extra></extra>'))
+                             hovertemplate='Mediana: %{y:,.0f} €<extra></extra>'))
+    _bordi_fasce(fig, t, q, (25, 5))
     fig.add_trace(go.Scatter(x=t, y=q['cvar'],
                              line={'color': ROSSO, 'width': 1.8, 'dash': 'dash'},
                              name='VaR condizionale (media del 5% peggiore)',
-                             hovertemplate='Fra %{x:.0f} anni<br>%{y:,.0f} €<extra></extra>'))
+                             hovertemplate='VaR condizionale: %{y:,.0f} €<extra></extra>'))
     fig.add_hline(y=v0, line={'color': '#9aa5b5', 'width': 1, 'dash': 'dot'},
                   annotation_text=f'valore di oggi {_eur(v0)}',
                   annotation_position='top left',
