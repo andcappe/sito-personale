@@ -198,8 +198,10 @@ CAMPI = [
 # spese (da cui nasce il risparmio), lavoro e pensioni, come si investe il
 # risparmio, e solo dopo mercato, fisco e obiettivi.
 # «Rischio» e' il Profilo di Rischio: viene subito dopo il patrimonio che investe.
-_ORDINE_GRUPPI = ['Famiglia', 'Patrimonio', 'Rischio', 'Redditi e spese', 'Risparmio',
-                  'Uscita dal lavoro', 'Mercato', 'Fisco', 'Obiettivi',
+# Scelta dell'utente (18/12/2026): redditi per primi, patrimonio (col suo profilo
+# di rischio) dopo il mercato.
+_ORDINE_GRUPPI = ['Famiglia', 'Redditi e spese', 'Risparmio', 'Uscita dal lavoro',
+                  'Mercato', 'Patrimonio', 'Rischio', 'Fisco', 'Obiettivi',
                   'Scenari avversi']
 
 
@@ -2192,13 +2194,22 @@ def _blocco_proiezione(p, dati):
 # ─────────────────────────────────────────────────────────────────────────────
 # Pagina
 # ─────────────────────────────────────────────────────────────────────────────
+def _passo(passo, suffisso):
+    """Il passo del campo numerico. Col passo fisso il browser considera non valido
+    ogni valore che non ne è multiplo (123.456 € con passo 1.000, 3,1% con passo 0,25)
+    e Dash lo scarta in silenzio: il calcolo ripartiva dal valore di partenza. Solo
+    gli anni restano interi."""
+    return passo if suffisso == 'anni' else 'any'
+
+
 def _campo(idc, etichetta, default, passo, suffisso, nota):
     figli = [
         html.Label(etichetta, id={'type': 'pl-etichetta', 'index': idc},
                    style={'fontSize': '11px', 'color': '#333',
                           'display': 'block', 'marginBottom': '2px'}),
         html.Div([
-            dcc.Input(id=f'pl-{idc}', type='number', value=default, step=passo,
+            dcc.Input(id=f'pl-{idc}', type='number', value=default,
+                      step=_passo(passo, suffisso),
                       debounce=True, placeholder='uguale' if default is None else None,
                       style={'width': '104px', 'padding': '4px 7px', 'fontSize': '12px',
                              'border': '1px solid #ccd9ee', 'borderRadius': '5px',
@@ -2266,7 +2277,8 @@ def _riga_persona(pref, i, campi, segnaposto):
         figli.append(html.Div([
             html.Label(f'{et} ({suff})', style={'fontSize': '10px', 'color': '#666',
                                                 'display': 'block'}),
-            dcc.Input(id=f'pl-{pref}{i}-{k}', type='number', value=dflt, step=passo,
+            dcc.Input(id=f'pl-{pref}{i}-{k}', type='number', value=dflt,
+                      step=_passo(passo, suff),
                       debounce=True, style=stile_in),
         ]))
     return html.Div(figli, id=f'pl-{pref}{i}-box', className='pl-conv-riga',
@@ -2383,7 +2395,7 @@ def _pannello_profilo():
         dcc.Input(id={'type': 'pl-tk', 'index': i}, type='text', value='',
                   debounce=True, placeholder='ticker', style=st_tk),
         dcc.Input(id={'type': 'pl-pk', 'index': i}, type='number', value=None,
-                  min=0, step=5, debounce=True, placeholder='%', style=st_pk),
+                  min=0, step='any', debounce=True, placeholder='%', style=st_pk),
         html.Span('%', style={'fontSize': '10px', 'color': '#888'}),
     ], style={'display': 'flex', 'gap': '4px', 'alignItems': 'center',
               'marginBottom': '4px'}) for i in range(N_AUTONOMO)]
