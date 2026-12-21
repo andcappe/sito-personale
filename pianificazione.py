@@ -1362,7 +1362,7 @@ def _blocco_percorso(p, prof, mercato, nomi):
 
     grafici = html.Div([
         _titolo('Il patrimonio passo per passo', margine='0'),
-        dcc.Graph(figure=fig, config={'displayModeBar': False}, responsive=True,
+        dcc.Graph(figure=fig, config={'displayModeBar': False, 'showTips': False}, responsive=True,
                   style={'height': '320px'}),
     ])
     return grafici, html.Div([
@@ -2100,7 +2100,7 @@ def _blocco_proiezione(p, dati):
         grafici.append(_riquadro([html.Div('• ' + a) for a in avvisi], ROSSO,
                                  '#fdf3f2', '#f3ddda'))
     grafici.append(dcc.Graph(figure=_fig_cono(v0, t, q, nome),
-                             config={'displayModeBar': False}))
+                             config={'displayModeBar': False, 'showTips': False}))
 
     # ── Le stesse cose, dette a parole ──────────────────────────────────────
     # Due VaR con lo stesso nome: quello del modello disegna il bordo basso del
@@ -2620,6 +2620,12 @@ def layout():
         html.Div([
             html.Button('Aggiorna il piano', id='pl-aggiorna', n_clicks=0,
                         className='pl-aggiorna'),
+            html.Button('Annulla zoom', id='pl-zoom-indietro', n_clicks=0, disabled=True,
+                        title='Torna alla vista precedente del grafico',
+                        className='pl-zoom'),
+            html.Button('Vista intera', id='pl-zoom-tutto', n_clicks=0, disabled=True,
+                        title='Riporta tutti i grafici alla vista iniziale',
+                        className='pl-zoom'),
             html.Span(id='pl-da-aggiornare', className='pl-da-aggiornare'),
         ], className='pl-barra'),
         html.Div([
@@ -2640,11 +2646,16 @@ CSS = """
             padding: 8px 10px; margin: 0 0 10px; box-sizing: border-box; }
   .pl-box > .nb-espandi-btn { font-size: 13px; font-weight: 700; color: #1a3a6b; margin-bottom: 6px; }
   .pl-barra { position: sticky; top: 42px; z-index: 50; display: flex; align-items: center;
-              gap: 12px; padding: 8px 0; margin-bottom: 4px; background: #fff; }
+              gap: 8px 12px; flex-wrap: wrap; padding: 8px 0; margin-bottom: 4px;
+              background: #fff; }
   .pl-aggiorna { background: #b3261e; color: #fff; border: none; border-radius: 6px;
                  padding: 10px 22px; font-size: 14px; font-weight: 700; cursor: pointer; }
   .pl-aggiorna:hover { background: #8f1d17; }
   .pl-aggiorna:disabled { opacity: .55; cursor: wait; }
+  .pl-zoom { background: #fff; color: #1a3a6b; border: 1px solid #1a3a6b; border-radius: 6px;
+             padding: 9px 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .pl-zoom:hover:enabled { background: #eef3fa; }
+  .pl-zoom:disabled { color: #94a3b8; border-color: #d5dce6; cursor: default; }
   .pl-da-aggiornare { font-size: 12px; font-weight: 600; color: #b3261e; }
   .pl-corpo { display: flex; align-items: flex-start; gap: 12px; }
   .pl-colonna-par { flex: 0 0 290px; max-height: 85vh; overflow-y: auto; padding-right: 4px; }
@@ -2660,6 +2671,9 @@ CSS = """
                                        overflow: visible; padding-right: 0; }
     .pl-colonna-ris { order: -1; }
     .pl-box { padding: 8px; }
+    .pl-barra { gap: 6px; }
+    .pl-aggiorna { padding: 10px 12px; font-size: 13px; }
+    .pl-zoom { padding: 10px 8px; font-size: 12px; }
   }
 """
 
@@ -2689,7 +2703,72 @@ def _dati_piano(dato):
     ]
 
 
+# Zoom dei grafici, tutto nel browser. Prima di ogni gesto si annota la vista del grafico
+# (gli intervalli degli assi); se il gesto la cambia, quella di prima va in `storia`.
+JS_ZOOM = """function(_ris, _indietro, _tutto) {
+    let Z = window._plZoom;
+    if (!Z) {
+        Z = window._plZoom = {storia: [], fermo: false};
+        Z.vista = gd => {
+            const fl = gd._fullLayout, v = {};
+            Object.keys(fl).filter(k => /^[xy]axis[0-9]*$/.test(k)).forEach(k => {
+                if (fl[k].autorange) v[k + '.autorange'] = true;
+                else v[k + '.range'] = fl[k].range.slice();
+            });
+            return v;
+        };
+        Z.pulsanti = () => ['pl-zoom-indietro', 'pl-zoom-tutto'].forEach(id =>
+            window.dash_clientside.set_props(id, {disabled: !Z.storia.length}));
+        Z.cambiata = function() {
+            const gd = this, nuova = Z.vista(gd);
+            if (Z.fermo || JSON.stringify(nuova) === JSON.stringify(gd._plVista)) return;
+            Z.storia.push({gd: gd, vista: gd._plVista});
+            gd._plVista = nuova;
+            Z.pulsanti();
+        };
+        Z.applica = passi => {
+            Z.fermo = true;
+            Promise.all(passi.filter(s => s.gd.isConnected).map(s =>
+                window.Plotly.relayout(s.gd, s.vista).then(() => {
+                    s.gd._plVista = Z.vista(s.gd); })))
+                .finally(() => { Z.fermo = false; });
+            Z.pulsanti();
+        };
+        ['pointerdown', 'touchstart'].forEach(ev => document.addEventListener(ev, e => {
+            const gd = e.target.closest && e.target.closest('#pl-risultati .js-plotly-plot');
+            if (!gd || !gd._fullLayout) return;
+            gd._plVista = Z.vista(gd);
+            gd._plCambiata = gd._plCambiata || Z.cambiata.bind(gd);
+            gd.removeListener('plotly_relayout', gd._plCambiata);
+            gd.on('plotly_relayout', gd._plCambiata);
+        }, {capture: true, passive: true}));
+    }
+    const da = (window.dash_clientside.callback_context.triggered || []).map(t => t.prop_id);
+    if (da.includes('pl-zoom-indietro.n_clicks')) {
+        if (Z.storia.length) Z.applica([Z.storia.pop()]);
+    } else if (da.includes('pl-zoom-tutto.n_clicks')) {
+        const prime = new Map();            // la prima vista annotata di ogni grafico
+        Z.storia.forEach(s => { if (!prime.has(s.gd)) prime.set(s.gd, s); });
+        Z.storia = [];
+        Z.applica([...prime.values()]);
+    } else {                                // piano ricalcolato: grafici nuovi
+        Z.storia = [];
+        Z.pulsanti();
+    }
+    return window.dash_clientside.no_update;
+}"""
+
+
 def register_callbacks(app):
+
+    # ── Zoom dei grafici: un passo indietro o vista intera ──────────────────
+    app.clientside_callback(
+        JS_ZOOM,
+        Output('pl-zoom-indietro', 'title'),
+        Input('pl-risultati', 'children'),
+        Input('pl-zoom-indietro', 'n_clicks'),
+        Input('pl-zoom-tutto', 'n_clicks'),
+    )
 
     # ── Avviso: i dati scritti non sono più quelli del piano mostrato ───────
     # Nel browser, senza passare dal server: confronta con i dati dell'ultimo clic.
@@ -3056,10 +3135,10 @@ def register_callbacks(app):
             _titolo(f'Crescita e decumulo del capitale — '
                     f"{etichetta_scenario(scenario, comp, nomi)}"),
             dcc.Graph(figure=_fig_ventaglio(p, ris, nomi),
-                      config={'displayModeBar': False}),
+                      config={'displayModeBar': False, 'showTips': False}),
             proi_graf,
             _titolo('Quando si può smettere di lavorare', margine='0'),
             dcc.Graph(figure=_fig_uscita(p, offsets, curve, soglia, nomi),
-                      config={'displayModeBar': False}),
+                      config={'displayModeBar': False, 'showTips': False}),
             dettagli,
         ])
