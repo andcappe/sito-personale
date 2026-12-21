@@ -2027,6 +2027,8 @@ def _blocco_proiezione(p, dati):
     mercato. I versamenti e i prelievi sono un'altra cosa e stanno nel grafico
     del piano, piu' sotto: tenerli separati e' l'unico modo di vedere quanto
     rischio c'e' nel portafoglio in quanto tale."""
+    if float(p['patrimonio']) <= 0:      # niente patrimonio, niente proiezione
+        return html.Div(), html.Div()
     dati = dati or {}
     nome = ('a piacere' if dati.get('profilo') == 'mano'
             else NOME_PROFILO.get(dati.get('profilo'), 'non definito'))
@@ -2047,16 +2049,11 @@ def _blocco_proiezione(p, dati):
     # scrive un orizzonte assurdo.
     anni = int(max(1, min(120, p['orizzonte'] - p['eta_lui'])))
     v0   = float(p['patrimonio'])
-    esempio = v0 <= 0          # patrimonio non ancora inserito: si mostra su 100.000 €
-    if esempio:
-        v0 = 100000.0
     infl = p['inflazione'] / 100
     mu, sd = dati['mu'], dati['sd']
     t, q = cono(v0, mu, sd, anni)
 
-    sotto = ((f"Esempio su {_eur(v0)} (il patrimonio non è ancora inserito), solo per "
-              "effetto del mercato: " if esempio else
-              f"Dal patrimonio di oggi ({_eur(v0)}), solo per effetto del mercato: ") + (
+    sotto = (f"Dal patrimonio di oggi ({_eur(v0)}), solo per effetto del mercato: " + (
              ("nessun versamento e nessun prelievo. Rendimento e volatilità scritti a mano."
               if dati.get('manuale') else
               f"nessun versamento e nessun prelievo. Misure su {dati['giorni']} giorni "
@@ -2619,6 +2616,12 @@ def layout():
     ])
     return html.Div([
         dcc.Store(id='pl-mercato'),
+        # Il piano si ricalcola solo da qui (scelta dell'utente, 21/12/2026).
+        html.Div([
+            html.Button('Aggiorna il piano', id='pl-aggiorna', n_clicks=0,
+                        className='pl-aggiorna'),
+            html.Span(id='pl-da-aggiornare', className='pl-da-aggiornare'),
+        ], className='pl-barra'),
         html.Div([
             _pannello_parametri(),
             html.Div(risultati, className='pl-colonna-ris'),
@@ -2636,6 +2639,13 @@ CSS = """
   .pl-box { border: 1px solid #e2e8f0; border-radius: 6px; background: #f8fafc;
             padding: 8px 10px; margin: 0 0 10px; box-sizing: border-box; }
   .pl-box > .nb-espandi-btn { font-size: 13px; font-weight: 700; color: #1a3a6b; margin-bottom: 6px; }
+  .pl-barra { position: sticky; top: 42px; z-index: 50; display: flex; align-items: center;
+              gap: 12px; padding: 8px 0; margin-bottom: 4px; background: #fff; }
+  .pl-aggiorna { background: #b3261e; color: #fff; border: none; border-radius: 6px;
+                 padding: 10px 22px; font-size: 14px; font-weight: 700; cursor: pointer; }
+  .pl-aggiorna:hover { background: #8f1d17; }
+  .pl-aggiorna:disabled { opacity: .55; cursor: wait; }
+  .pl-da-aggiornare { font-size: 12px; font-weight: 600; color: #b3261e; }
   .pl-corpo { display: flex; align-items: flex-start; gap: 12px; }
   .pl-colonna-par { flex: 0 0 290px; max-height: 85vh; overflow-y: auto; padding-right: 4px; }
   .pl-colonna-ris { flex: 1 1 auto; min-width: 0; }
@@ -2657,7 +2667,46 @@ CSS = """
 # ─────────────────────────────────────────────────────────────────────────────
 # Callback
 # ─────────────────────────────────────────────────────────────────────────────
+def _dati_piano(dato):
+    """Tutti i dati letti dal calcolo, nell'ordine degli argomenti di `_calcola`: come
+    State per il calcolo, come Input per l'avviso «dati modificati»."""
+    return [
+        dato('pl-scenario', 'value'),
+        dato('pl-composizione', 'data'),
+        dato('pl-nome_lui', 'value'),
+        dato('pl-nome_lei', 'value'),
+        dato('pl-nome_figlio', 'value'),
+        dato('pl-mercato', 'data'),
+        dato('pl-dest_risp', 'value'),
+        dato('pl-dest_risp_pens', 'value'),
+        dato('pl-conv-quanti', 'value'),
+        *[dato(f'pl-conv{i}-{k}', 'value') for i in range(1, MAX_CONVIVENTI + 1)
+          for k in ['nome'] + [c[0] for c in CAMPI_CONVIVENTE]],
+        dato('pl-fig-quanti', 'value'),
+        *[dato(f'pl-fig{i}-{k}', 'value') for i in range(2, MAX_FIGLI + 1)
+          for k in ['nome'] + [c[0] for c in CAMPI_FIGLIO_EXTRA]],
+        *[dato(f'pl-{c[0]}', 'value') for c in CAMPI],
+    ]
+
+
 def register_callbacks(app):
+
+    # ── Avviso: i dati scritti non sono più quelli del piano mostrato ───────
+    # Nel browser, senza passare dal server: confronta con i dati dell'ultimo clic.
+    app.clientside_callback(
+        """function(n, ...dati) {
+            const ora = JSON.stringify(dati);
+            const da = (window.dash_clientside.callback_context.triggered || [])
+                .some(t => t.prop_id === 'pl-aggiorna.n_clicks');
+            if (!n) { window._plUltimo = null; return ''; }
+            if (da) { window._plUltimo = ora; return ''; }
+            return window._plUltimo && ora !== window._plUltimo
+                ? 'Dati modificati: premi per aggiornare' : '';
+        }""",
+        Output('pl-da-aggiornare', 'children'),
+        Input('pl-aggiorna', 'n_clicks'),
+        *_dati_piano(Input),
+    )
 
     # ── I campi e le etichette seguono la composizione del nucleo ───────────
     @app.callback(
@@ -2754,6 +2803,9 @@ def register_callbacks(app):
         Input('pl-profilo-dec', 'value'),
         Input({'type': 'pl-tk', 'index': ALL}, 'value'),
         Input({'type': 'pl-pk', 'index': ALL}, 'value'),
+        # Fino a che il profilo non è misurato il pulsante aspetta: cliccando prima
+        # il piano userebbe ancora il rendimento di prima.
+        running=[(Output('pl-aggiorna', 'disabled'), True, False)],
     )
     def _mercato(profilo, storia, modifica, tk_az, tk_ob, dec, tickers, pesi):
         mano     = profilo == 'mano'
@@ -2822,23 +2874,11 @@ def register_callbacks(app):
     # ── Il calcolo ──────────────────────────────────────────────────────────
     @app.callback(
         Output('pl-risultati', 'children'),
-        Input('pl-scenario', 'value'),
-        Input('pl-composizione', 'data'),
-        Input('pl-nome_lui', 'value'),
-        Input('pl-nome_lei', 'value'),
-        Input('pl-nome_figlio', 'value'),
-        Input('pl-mercato', 'data'),
-        Input('pl-dest_risp', 'value'),
-        Input('pl-dest_risp_pens', 'value'),
-        Input('pl-conv-quanti', 'value'),
-        *[Input(f'pl-conv{i}-{k}', 'value') for i in range(1, MAX_CONVIVENTI + 1)
-          for k in ['nome'] + [c[0] for c in CAMPI_CONVIVENTE]],
-        Input('pl-fig-quanti', 'value'),
-        *[Input(f'pl-fig{i}-{k}', 'value') for i in range(2, MAX_FIGLI + 1)
-          for k in ['nome'] + [c[0] for c in CAMPI_FIGLIO_EXTRA]],
-        *[Input(f'pl-{c[0]}', 'value') for c in CAMPI],
+        Input('pl-aggiorna', 'n_clicks'),
+        *_dati_piano(State),
+        running=[(Output('pl-aggiorna', 'disabled'), True, False)],
     )
-    def _calcola(scenario, comp, n_lui, n_lei, n_figlio, mercato, dest_risp, dest_pens,
+    def _calcola(_n, scenario, comp, n_lui, n_lei, n_figlio, mercato, dest_risp, dest_pens,
                  quanti, *valori):
         comp = comp or []
         nomi = nomi_da(n_lui, n_lei, n_figlio)
@@ -2869,6 +2909,14 @@ def register_callbacks(app):
         scen = scenari_applicabili(comp, nomi)
         if scenario not in [v for v, _ in scen]:
             scenario = 'base'      # la spunta e' cambiata prima che il dropdown si aggiornasse
+
+        # Finché non c'è nessun importo (patrimonio, redditi, pensioni, spese) non si
+        # proietta nulla: scelta dell'utente (21/12/2026).
+        base = profilo(p, 'base', comp)
+        if p['patrimonio'] <= 0 and not np.any(base['reddito']) and not np.any(base['spesa']):
+            return html.Div(_titolo('Inserisci i tuoi dati',
+                                    'Scrivi il patrimonio oppure redditi, spese e pensioni, '
+                                    'poi premi «Aggiorna il piano».', margine='0'))
 
         prof = profilo(p, scenario, comp)
         ris  = simula(p, prof)
@@ -2941,7 +2989,7 @@ def register_callbacks(app):
             html.Div([
                 html.Div('Quando e a quali condizioni il nucleo può smettere di lavorare, '
                          'tenuto conto di fisco, previdenza, eredità da lasciare e degli scenari '
-                         'avversi. Ogni parametro ricalcola tutto.', style=nota),
+                         'avversi. Dopo ogni modifica premi «Aggiorna il piano».', style=nota),
                 _titolo('Riepilogo del piano',
                         'I numeri che rispondono alla domanda: regge o no.', margine='0'),
                 html.Div([
