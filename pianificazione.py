@@ -197,10 +197,11 @@ CAMPI = [
 # L'ordine in cui si compila: prima chi e' e con che cosa parte, poi redditi e
 # spese (da cui nasce il risparmio), lavoro e pensioni, come si investe il
 # risparmio, e solo dopo mercato, fisco e obiettivi.
-# «Rischio» e' il Profilo di Rischio: viene subito dopo il patrimonio che investe.
+# «Rischio» e' il pannello «Scelte di investimento» (patrimonio e risparmio, lavoro e
+# pensione): viene subito dopo il patrimonio che investe. Il gruppo «Risparmio» sta li' dentro.
 # Scelta dell'utente (18/12/2026): redditi per primi, patrimonio (col suo profilo
 # di rischio) dopo il mercato.
-_ORDINE_GRUPPI = ['Famiglia', 'Redditi e spese', 'Risparmio', 'Uscita dal lavoro',
+_ORDINE_GRUPPI = ['Famiglia', 'Redditi e spese', 'Uscita dal lavoro',
                   'Mercato', 'Patrimonio', 'Rischio', 'Fisco', 'Obiettivi',
                   'Scenari avversi']
 
@@ -1558,7 +1559,7 @@ def _righe_portafoglio(mercato):
                     'costringere a vendere nel momento sbagliato.')
     if not m.get('applicato'):
         frase += (' Il piano però non usa queste misure: rendimento e volatilità '
-                  'sono quelli scritti a mano nel Profilo di Rischio.')
+                  'sono quelli scritti a mano in «Gestione del patrimonio».')
     righe = [_par(frase)]
     # Il portafoglio del decumulo e' un secondo portafoglio, non un'ipotesi sul
     # primo: se e' stato scelto un profilo se ne dicono i numeri misurati, se il
@@ -2089,7 +2090,7 @@ def _blocco_proiezione(p, dati):
                       style={'fontWeight': '700'}),
             html.Span('. Sono il realizzato della finestra scelta, non una previsione: '
                       'su un orizzonte di decenni si usa di norma un’ipotesi più '
-                      'prudente. Per deciderla a mano scegli «' + _A_PIACERE + '» nel Profilo di Rischio.'),
+                      'prudente. Per deciderla a mano scegli «' + _A_PIACERE + '» in «Gestione del patrimonio».'),
         ], '#7a5c00', '#fdf8ec', '#f0e2bd'))
 
     pezzi.append(html.Div([
@@ -2502,38 +2503,52 @@ _TITOLO_GRUPPO = {'Famiglia': 'Famiglia', 'Patrimonio': 'Patrimonio', 'Mercato':
 
 
 def _campo_dest_risparmio():
-    """Dove va il risparmio, mentre si lavora e in pensione: fermo, conto deposito o
-    uno dei cinque profili. In pensione «come mentre si lavora» = nessun cambio."""
-    et = {'fontSize': '11px', 'color': '#333', 'display': 'block', 'marginBottom': '2px'}
+    """Destinazione del risparmio, mentre si lavora e in pensione: fermo, conto deposito
+    o uno dei cinque profili. In pensione «come mentre si lavora» = nessun cambio."""
+    st_radio = {'display': 'block', 'fontSize': '11.5px', 'color': '#333',
+                'marginBottom': '2px', 'cursor': 'pointer'}
+    nota = {'fontSize': '10px', 'color': '#999', 'margin': '4px 0 6px', 'lineHeight': '1.45'}
+    mix = {k: m for k, _, m in PROFILI}
+    voci = [{'label': ' ' + n if k in ('fermo', 'deposito') else _etichetta_profilo(n, mix[k]),
+             'value': k}
+            for k, n in [(k, n.replace('Investito nel profilo ', '').replace(', non si rivaluta', ''))
+                         for k, n in DEST_RISPARMIO]]
+    c = next(c for c in CAMPI if c[0] == 'rend_liq')
     return html.Div([
-        html.Div('Mentre si lavora', className='pl-sottotit'),
-        html.Label('Dove va il risparmio', style=et),
-        dcc.Dropdown(id='pl-dest_risp', value='fermo', clearable=False, searchable=False,
-                     options=[{'label': n, 'value': k} for k, n in DEST_RISPARMIO],
-                     style={'fontSize': '12px', 'maxWidth': '260px'}),
-        html.Div('In pensione', className='pl-sottotit'),
-        html.Label('Dove va il risparmio', style=et),
-        dcc.Dropdown(id='pl-dest_risp_pens', value='uguale', clearable=False, searchable=False,
-                     options=[{'label': 'Come mentre si lavora', 'value': 'uguale'}]
-                             + [{'label': n, 'value': k} for k, n in DEST_RISPARMIO],
-                     style={'fontSize': '12px', 'maxWidth': '260px'}),
-        html.Div('Cambia dall’uscita dal lavoro, come il profilo del patrimonio. Passando da '
-                 'un profilo al conto si paga il 26% sulla plusvalenza del risparmio.',
-                 style={'fontSize': '10px', 'color': '#999', 'marginTop': '2px',
-                        'maxWidth': '230px'}),
         html.Div('Il risparmio è ciò che avanza ogni anno dai redditi, poi dalle pensioni, '
                  'tolte le spese. Resta separato dal patrimonio e copre per primo gli anni in '
-                 'disavanzo. Non investito non si rivaluta; sul conto deposito rende il tasso '
-                 'qui sotto; in un profilo rende come i suoi strumenti (misurati sui prezzi veri).',
-                 style={'fontSize': '10px', 'color': '#999', 'marginTop': '2px',
-                        'maxWidth': '230px'}),
-    ], style={'marginBottom': '9px'})
+                 'disavanzo.', style=nota),
+        html.Div('Mentre si lavora', className='pl-sottotit'),
+        dcc.RadioItems(id='pl-dest_risp', value='fermo', options=voci,
+                       labelStyle=st_radio, inputStyle={'marginRight': '4px'}),
+        html.Div('In pensione', className='pl-sottotit', style={'marginTop': '12px'}),
+        dcc.RadioItems(id='pl-dest_risp_pens', value='uguale',
+                       options=[{'label': ' Come mentre si lavora', 'value': 'uguale'}] + voci,
+                       labelStyle=st_radio, inputStyle={'marginRight': '4px'}),
+        html.Div('Passando da un profilo al conto si paga il 26% sulla plusvalenza del '
+                 'risparmio. Non investito non si rivaluta; in un profilo rende come i suoi '
+                 'strumenti, misurati sui prezzi veri.', style=nota),
+        html.Div(_campo(c[0], testo(c[1], NOMI_DEFAULT), c[2], c[3], c[4],
+                        testo(c[6], NOMI_DEFAULT)), style={'marginTop': '6px'}),
+    ])
+
+
+def _scelte_investimento():
+    """Le quattro scelte di investimento, tenute distinte: come si gestisce il patrimonio
+    che c'è già e dove va il risparmio di ogni anno, mentre si lavora e in pensione."""
+    return html.Div([
+        html.Div('Gestione del patrimonio', className='pl-blocco-tit'),
+        _pannello_profilo(),
+        html.Div('Destinazione del risparmio', className='pl-blocco-tit',
+                 style={'marginTop': '16px'}),
+        _campo_dest_risparmio(),
+    ])
 
 
 # Intestazioni dentro «Redditi, pensioni e spese»: redditi con le spese di quando si
 # lavora, pensioni con le spese in pensione (CAMPI e' gia' in quest'ordine).
 _SOTTOTITOLI = {'reddito_lui': 'Mentre si lavora', 'pens_lui': 'In pensione'}
-_TITOLO_GRUPPO['Rischio'] = 'Profilo di Rischio'
+_TITOLO_GRUPPO['Rischio'] = 'Scelte di investimento'
 
 
 def _pannello_parametri():
@@ -2542,10 +2557,10 @@ def _pannello_parametri():
     sezioni = [_sezione('Nucleo Familiare', _pannello_nucleo(), aperto=False)]
     for g in _ORDINE_GRUPPI:
         if g == 'Rischio':
-            sezioni.append(_sezione('Profilo di Rischio', _pannello_profilo(), aperto=False))
+            sezioni.append(_sezione('Scelte di investimento', _scelte_investimento(),
+                                    aperto=False))
             continue
         campi = [c for c in CAMPI if c[5] == g]
-        testa = [_campo_dest_risparmio()] if g == 'Risparmio' else []
         righe = []
         for c in campi:
             if c[0] in _SOTTOTITOLI:
@@ -2553,7 +2568,7 @@ def _pannello_parametri():
             righe.append(_campo(c[0], testo(c[1], NOMI_DEFAULT), c[2], c[3], c[4],
                                 testo(c[6], NOMI_DEFAULT)))
         sezioni.append(_sezione(_TITOLO_GRUPPO.get(g, g), html.Div(
-            testa + righe,
+            righe,
             className='pl-campi'), aperto=False))
     return html.Div(sezioni, className='pl-colonna-par')
 
@@ -2650,6 +2665,8 @@ def layout():
 
 # CSS della pagina, messo nell'index_string di Clienti (fondipensione/app.py).
 CSS = """
+  .pl-blocco-tit { font-size: 12.5px; font-weight: 800; color: #1a3a6b; background: #eef3fa;
+                   border-left: 3px solid #1a3a6b; padding: 5px 8px; margin: 2px 0 8px; }
   .pl-sottotit { font-size: 12px; font-weight: 700; color: #1a3a6b; margin: 4px 0 8px; padding-bottom: 3px; border-bottom: 1px solid #e2e8f0; }
 .pl-dett { margin-top: 14px; border: 1px solid #e2e8f0; border-radius: 6px; background: #fff; }
   .pl-dett-tit { cursor: pointer; padding: 10px 12px; font-size: 13px; font-weight: 700;
