@@ -127,7 +127,19 @@ def write_json_atomic(path, data):
 # Frontiera Efficiente e Style Analysis: sessions/<u>/finestra.json (sincronizzato su R2).
 # «a» = 'ultimo' quando la data finale è l'ultimo dato: così il giorno dopo la
 # finestra arriva al dato nuovo invece di restare ferma alla data salvata.
+# Una data finale fissa (prima dell'ultimo dato) vale solo il giorno in cui è stata
+# scelta («il»): dal giorno dopo torna 'ultimo', così i dati non restano indietro
+# (22/12/2026: una finestra ferma al 26/11 nascondeva i prezzi di dicembre). Vale
+# anche per i file vecchi senza «il».
 _FINESTRA_ULTIMO = 'ultimo'
+
+
+def _oggi_finestra():
+    """Oggi, ora di Roma (come i job notturni), 'YYYY-MM-DD'."""
+    try:
+        return pd.Timestamp.now(tz='Europe/Rome').strftime('%Y-%m-%d')
+    except Exception:
+        return pd.Timestamp.today().strftime('%Y-%m-%d')
 
 
 def finestra_path(username=None):
@@ -140,6 +152,8 @@ def leggi_finestra(username=None):
         with open(finestra_path(username)) as f:
             d = json.load(f)
         da, a = str(d.get('da') or '')[:10], str(d.get('a') or '')[:10]
+        if a and a != _FINESTRA_ULTIMO and str(d.get('il') or '')[:10] != _oggi_finestra():
+            a = _FINESTRA_ULTIMO
         return (da, a) if da and a else None
     except Exception:
         return None
@@ -159,7 +173,10 @@ def scrivi_finestra(da, a, dmax=None, username=None):
         pass
     if leggi_finestra(username) == (da, a):
         return False
-    return write_json_atomic(finestra_path(username), {'da': da, 'a': a})
+    d = {'da': da, 'a': a}
+    if a != _FINESTRA_ULTIMO:
+        d['il'] = _oggi_finestra()
+    return write_json_atomic(finestra_path(username), d)
 
 
 def finestra_iniziale(dmin, dmax, username=None):
