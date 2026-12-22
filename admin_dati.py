@@ -31,6 +31,7 @@ from flask import redirect, session, Response, abort
 
 import auth
 import data_core
+import profilo_cliente
 import sessions_manager as sm
 
 ROOT = Path(os.path.dirname(os.path.abspath(__file__)))
@@ -510,13 +511,18 @@ def _pagina_elenco(u):
             # visti, altrimenti si perdono senza che nessuno lo sappia.
             cella_stato = '<span class="muted">non registrato</span>'
 
+        sp = profilo_cliente.sintesi(nome) if ha_cartella else None
+        cella_prof = (f'<td>{_e(sp["profilo"] or "—")}'
+                      + (f' <span class="muted">{sp["az_max"]}% az.</span>' if sp['az_max'] is not None else '')
+                      + f'</td><td>{_e(sp["posizione"] or "—")}</td>'
+                      if sp else '<td class="muted">—</td><td class="muted">—</td>')
         if not r:
             righe += (f'<tr><td><b>{_e(nome)}</b></td><td>{cella_stato}</td>'
                       f'<td class="num muted" colspan="10">nessun dato salvato</td>'
-                      f'<td></td></tr>')
+                      f'{cella_prof}<td></td></tr>')
             continue
         azione = (f'<a class="btn-link" href="/admin/dati/{_q(nome)}">Apri</a>'
-                  if (r['titoli'] or r['salvataggi'] or r['working']) else '')
+                  if (r['titoli'] or r['salvataggi'] or r['working'] or sp) else '')
         righe += (
             f'<tr><td><b>{_e(nome)}</b>'
             + (f'<div class="muted">{_e(r["tipo"])}</div>' if r['tipo'] else '')
@@ -532,7 +538,7 @@ def _pagina_elenco(u):
             + ('<span class="muted"> +sessione</span>' if r['working'] else '')
             + f'</td><td class="num">{_data(r["ultimo"])}</td>'
             f'<td class="num muted">{_data(r["aggiornato"])}</td>'
-            f'<td>{azione}</td></tr>')
+            f'{cella_prof}<td>{azione}</td></tr>')
 
     corpo = f"""
     <div class="stats">
@@ -556,7 +562,7 @@ def _pagina_elenco(u):
         <th class="num">P1</th><th class="num">P2</th><th class="num">P3</th>
         <th class="num">Portaf.</th><th class="num">Analisi</th>
         <th class="num">Salvataggi</th><th class="num">Prezzi al</th>
-        <th class="num">Modificato</th><th></th>
+        <th class="num">Modificato</th><th>Profilo rischio</th><th>Tipo cliente</th><th></th>
       </tr></thead>
       <tbody>{righe}</tbody>
     </table>"""
@@ -652,7 +658,10 @@ def _pagina_utente(u, utente):
                       'leggibile' + (f': {_e(r["errore"])}' if r['errore'] else '')
                       + '.</div>')
 
+    sezione_profilo = profilo_cliente.scheda_html(utente, _e)
+
     corpo = f"""
+    {sezione_profilo}
     <div class="stats">
       {_card(r['titoli'], 'Titoli in archivio')}
       {_card(r['spuntati'], 'Usati nel piano')}

@@ -249,6 +249,108 @@ def salva(risposte, utente=None):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Matrice del tipo di cliente (competenze × autonomia) e sintesi per la scheda utente
+# ─────────────────────────────────────────────────────────────────────────────
+# righe = autonomia (alta, bassa); colonne = competenze (basse, alte)
+MATRICE = [
+    ('Autonomia alta (13–20)', ['Autonomo in formazione', 'Autonomo evoluto']),
+    ('Autonomia bassa (5–12)', ['Assistito guidato', 'Assistito selettivo']),
+]
+COL_MATRICE = ['Competenze basse (test 0–4)', 'Competenze alte (test 5–8)']
+
+
+def matrice(attivo=None):
+    """La matrice 2×2 come tabella Dash; la casella del cliente è evidenziata."""
+    st_c = {'padding': '8px 10px', 'border': '1px solid #cfd8e3', 'fontSize': '12px',
+            'textAlign': 'center', 'width': '38%'}
+    st_h = {'padding': '4px 8px', 'fontSize': '10.5px', 'color': '#777',
+            'fontWeight': '600', 'textAlign': 'center'}
+    righe = [html.Tr([html.Th('')] + [html.Th(c, style=st_h) for c in COL_MATRICE])]
+    for etich, celle in MATRICE:
+        righe.append(html.Tr([html.Th(etich, style=dict(st_h, textAlign='right'))] + [
+            html.Td(c, style=dict(st_c, background='#0f6e6e', color='#fff',
+                                  fontWeight='700') if c == attivo else st_c)
+            for c in celle]))
+    return html.Table(righe, style={'borderCollapse': 'collapse', 'marginTop': '8px'})
+
+
+def sintesi(utente):
+    """Per l'elenco admin: (profilo di rischio, posizionamento) o None se il cliente
+    non ha mai salvato risposte."""
+    r = carica(utente)
+    if not r:
+        return None
+    o = calcola(r)
+    return {'profilo': o.get('profilo'), 'az_max': o.get('az_max'),
+            'posizione': o.get('posizione'), 'test': o.get('test'),
+            'aggiornato': r.get('aggiornato')}
+
+
+def scheda_html(utente, e):
+    """La sezione «Profilo cliente — Test» della pagina utente dell'admin (HTML)."""
+    r = carica(utente)
+    if not r:
+        return ('<h2>Profilo cliente — Test</h2>'
+                '<div class="nota">Questo utente non ha ancora compilato i test '
+                '(Clienti › Profilo cliente — Test).</div>')
+    o = calcola(r)
+
+    def cella(k, v, nota=''):
+        return (f'<div class="stat-card"><div class="num" style="font-size:20px">{e(v)}</div>'
+                f'<div class="lbl">{e(k)}{(" · " + e(nota)) if nota else ""}</div></div>')
+
+    carte = []
+    if 'profilo' in o:
+        carte.append(cella('Profilo di rischio', o['profilo'],
+                           f'azionario fino al {o["az_max"]}% · C {o["C"]} · T {o["T"]}'))
+        if o.get('perdita_max') is not None:
+            v = f'{o["perdita_max"]}%' + (f' = {o["perdita_euro"]:,.0f} €'.replace(',', '.')
+                                          if 'perdita_euro' in o else '')
+            carte.append(cella('Perdita massima accettata', v))
+    if 'test' in o:
+        carte.append(cella('Test competenze', f'{o["test"]} / 8',
+                           f'livello {NOME_LIVELLO[o["liv_misurato"]]}'))
+    if 'divario' in o:
+        carte.append(cella('Divario di fiducia', f'{o["divario"]:+d}',
+                           f'dichiarato {o["liv_dichiarato"]} − misurato {o["liv_misurato"]}'))
+    if o.get('D') is not None:
+        carte.append(cella('Desiderio di imparare', f'{o["D"]} / 20'))
+    if o.get('E') is not None:
+        carte.append(cella('Desiderio di autonomia', f'{o["E"]} / 20'))
+    if 'posizione' in o:
+        carte.append(cella('Posizionamento', o['posizione']))
+
+    attivo = o.get('posizione')
+    st_td = 'padding:8px 10px;border:1px solid rgba(255,255,255,.25);text-align:center;font-size:12px'
+    st_on = st_td + ';background:#0f6e6e;color:#fff;font-weight:700'
+    m = '<table style="border-collapse:collapse;margin:10px 0"><tr><td></td>' + ''.join(
+        f'<td style="font-size:11px;text-align:center;opacity:.7">{e(c)}</td>' for c in COL_MATRICE) + '</tr>'
+    for etich, celle in MATRICE:
+        m += (f'<tr><td style="font-size:11px;text-align:right;opacity:.7;padding-right:8px">{e(etich)}</td>'
+              + ''.join(f'<td style="{st_on if c == attivo else st_td}">{e(c)}</td>' for c in celle)
+              + '</tr>')
+    m += '</table>'
+
+    righe_ob = ''.join(
+        f'<tr><td>{e(n)}</td><td class="num">{a:g} anni</td><td class="num">{mo}%</td>'
+        f'<td class="num">{mp}%</td><td class="num"><b>{mn}%</b></td></tr>'
+        for n, a, mo, mp, mn in o.get('obiettivi', []))
+    tab_ob = ('<h3>Un rischio per ogni obiettivo</h3><table><thead><tr><th>Obiettivo</th>'
+              '<th class="num">Orizzonte</th><th class="num">Max da orizzonte</th>'
+              '<th class="num">Max da profilo</th><th class="num">Azionario massimo</th>'
+              f'</tr></thead><tbody>{righe_ob}</tbody></table>') if righe_ob else ''
+    da_studiare = ''
+    if o.get('sbagliate'):
+        da_studiare = ('<div class="nota">Test sbagliati, da approfondire: '
+                       + ' · '.join(f'{i + 1}. {e(TEST[i][2])}' for i in o['sbagliate']) + '</div>')
+    agg = e(r.get('aggiornato', ''))
+    return (f'<h2>Profilo cliente — Test</h2>'
+            f'<div class="nota">Compilato da Clienti › Profilo cliente — Test. '
+            f'Ultimo salvataggio: {agg}.</div>'
+            f'<div class="stats">{"".join(carte)}</div>{m}{da_studiare}{tab_ob}')
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Layout
 # ─────────────────────────────────────────────────────────────────────────────
 _ST_DOM = {'fontSize': '12px', 'fontWeight': '600', 'color': '#222', 'margin': '10px 0 3px'}
@@ -399,9 +501,15 @@ def riepilogo(o):
 
     corpo = [html.Div('Profilo del cliente', style=_ST_TIT),
              html.Div(voci, style={'display': 'flex', 'flexWrap': 'wrap', 'gap': '8px'})]
+    corpo.append(html.Div('Tipo di cliente', style=dict(_ST_TIT, marginTop='10px', fontSize='12px')))
+    corpo.append(matrice(o.get('posizione')))
     if 'posizione' in o:
         corpo.append(html.Div(DESCRIZIONE_POS[o['posizione']],
                               style={'fontSize': '12px', 'color': '#333', 'marginTop': '8px'}))
+    else:
+        corpo.append(html.Div('La casella si evidenzia dopo il test di competenza e le domande '
+                              'sull’autonomia.', style={'fontSize': '11px', 'color': '#999',
+                                                        'marginTop': '6px'}))
     if o.get('sbagliate'):
         corpo.append(html.Div('Da approfondire (test): ' + ' · '.join(
             f'{i + 1}. {TEST[i][2]}' for i in o['sbagliate']),
