@@ -326,7 +326,7 @@ server = app.server
 
 app.index_string = '''<!DOCTYPE html><html>
 <head>{%metas%}<title>{%title%}</title>{%favicon%}{%css%}
-<style>''' + SITE_CSS + pianificazione.CSS + '''
+<style>''' + SITE_CSS + pianificazione.CSS + profilo_cliente.CSS + '''
   /* Cellulare: margini laterali di 8 px come Calendario e Portafoglio */
   @media (max-width: 900px) {
     .cli-pagina { padding-left: 8px !important; padding-right: 8px !important; }
