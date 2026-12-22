@@ -1419,8 +1419,17 @@ def _bordi_fasce(fig, x, pc, quali):
                                  hovertemplate=f'{q}° percentile: %{{y:,.0f}} €<extra></extra>'))
 
 
+def cvar_traccia(tr, alfa=_ALFA):
+    """VaR condizionale 95% anno per anno: la MEDIA delle simulazioni che quell'anno
+    stanno nel 5% peggiore (sotto il 5° percentile o uguali). Le simulazioni sono
+    quelle del piano, quindi del portafoglio scelto per ciascuna fase, con versamenti,
+    spese e imposte.  tr: (anni+1, simulazioni) → array (anni+1)"""
+    k = max(1, int(np.ceil(alfa * tr.shape[1])))
+    return np.sort(tr, axis=1)[:, :k].mean(axis=1)
+
+
 def _fig_ventaglio(p, ris, nomi):
-    """Ventaglio dei percentili del patrimonio, in euro di oggi."""
+    """Ventaglio dei percentili del patrimonio, in euro di oggi, e VaR condizionale 95%."""
     tr = ris['traccia']
     x = np.arange(tr.shape[0]) + p['eta_lui']
     pc = {q: np.percentile(tr, q, axis=1) for q in (5, 25, 50, 75, 95)}
@@ -1436,6 +1445,10 @@ def _fig_ventaglio(p, ris, nomi):
                              name='Mediana',
                              hovertemplate='Mediana: %{y:,.0f} €<extra></extra>'))
     _bordi_fasce(fig, x, pc, (25, 5))
+    fig.add_trace(go.Scatter(x=x, y=cvar_traccia(tr),
+                             line={'color': ROSSO, 'width': 1.8, 'dash': 'dash'},
+                             name='VaR condizionale 95% (media del 5% peggiore)',
+                             hovertemplate='VaR condizionale 95%: %{y:,.0f} €<extra></extra>'))
     fig.add_hline(y=p['eredita'], line={'color': VERDE, 'width': 1.5, 'dash': 'dot'},
                   annotation_text=f"Eredità obiettivo {_eur(p['eredita'])}",
                   annotation_font={'size': 10, 'color': VERDE})
@@ -1443,7 +1456,7 @@ def _fig_ventaglio(p, ris, nomi):
         margin={'l': 60, 'r': 20, 't': 30, 'b': 40}, height=360,
         plot_bgcolor='white', paper_bgcolor='white',
         font={'family': 'Inter, sans-serif', 'size': 11},
-        legend={'orientation': 'h', 'y': 1.12, 'x': 0, 'font': {'size': 10}},
+        legend={'orientation': 'h', 'y': 1.02, 'yanchor': 'bottom', 'x': 0, 'font': {'size': 10}},
         xaxis={'title': f"Età di {nomi['lui']}", 'gridcolor': '#eef2f7'},
         yaxis={'title': 'Patrimonio (€ di oggi)', 'gridcolor': '#eef2f7', 'tickformat': ',.0f'},
         hovermode='x unified',
@@ -3054,7 +3067,9 @@ def register_callbacks(app):
                          'var': None, 'dettaglio': [], 'avvisi': []}
         proi_graf, proi_dett = _blocco_proiezione(p, dati_proi)
         sotto_ventaglio = ('Dal patrimonio di oggi fino ai ' f"{p['orizzonte']:.0f}" ' anni, con '
-                           'versamenti, spese, pensioni e imposte. In euro di oggi.'
+                           'versamenti, spese, pensioni e imposte. In euro di oggi. '
+                           'La linea rossa tratteggiata è il VaR condizionale 95%: anno per '
+                           'anno, la media del 5% di simulazioni peggiori col portafoglio scelto.'
                            + (f" · Accumulo al {p['rendimento']:.2f}% per "
                               f"{prof['anno_pens']} anni, poi decumulo al "
                               f"{p['rendimento_pens']:.2f}%".replace('.', ',')
