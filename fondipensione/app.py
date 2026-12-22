@@ -27,6 +27,7 @@ if _PARENT_DIR not in sys.path:
 from navbar import make_navbar, tendina_cell         # noqa: E402
 from settings.browser_css import SITE_CSS            # noqa: E402
 import pianificazione                                  # noqa: E402
+import profilo_cliente                                 # noqa: E402
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Dati COVIP — parsing dei 3 elenchi rendimenti
@@ -419,6 +420,7 @@ def _tab_fondi_pensione():
 _TABS_CLIENTI = [
     ('tab-pianificazione', '🎯 Indipendenza Finanziaria', pianificazione.layout),
     ('tab-fondi-pensione', '🏦 Fondi Pensione', _tab_fondi_pensione),
+    ('tab-profilo-cliente', '👤 Profilo cliente — Test', profilo_cliente.layout),
 ]
 # Le stesse voci per la tendina «Tabs Strumenti» del cellulare: [(etichetta, valore)]
 _CLI_SOTTOTAB = [(lbl, val) for val, lbl, _fn in _TABS_CLIENTI]
@@ -508,6 +510,7 @@ def _ai_answer(_n_clicks, question):
 
 # Callback della tab Indipendenza Finanziaria (definite nel modulo condiviso)
 pianificazione.register_callbacks(app)
+profilo_cliente.register_callbacks(app)
 
 
 if __name__ == '__main__':
